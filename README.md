@@ -1,97 +1,84 @@
-# A Unified Lattice-Based Framework for Post-Quantum Cryptography and Privacy-Preserving Machine Learning
+# Criptografía Homomórfica basada en retículos
+## Research repository
 
-[![ORCID](https://shields.io)](https://orcid.org)
-[![License](https://shields.io)](https://opensource.org)
-[![Language](https://shields.io)](https://rust-lang.org)
-
-## Overview
-This repository documents an ongoing independent research program investigating lattice-based cryptography, fully homomorphic encryption (FHE), zero-knowledge proofs, and privacy-preserving machine learning.
-
-The project explores the relationship between cryptographic constructions, implementation-aware security, hardware optimization, and empirical evaluation. Its goals include developing and analyzing candidate implementations, establishing reproducible benchmarks, and evaluating relevant security assumptions.
-
-The research program is organized into interconnected work packages covering theoretical constructions, software implementation, performance evaluation, and security analysis.
-
-**Project status:** Research and implementation in progress.
+This repository is associated with an ongoing independent research project on lattice-based cryptography, with fully homomorphic encryption (FHE) as its central doctoral research topic.
 
 **Researcher:** Juan Benavides J.  
-**Research area:** Applied Cryptography and Cybersecurity
+**Research profile:** Independent Researcher — Cryptography & Cybersecurity  
+**Status:** Research in progress
 
----
+## Research scope
 
-## Core Mathematical Foundation
+The central objective is to investigate lattice-based constructions for homomorphic encryption, including their mathematical foundations, correctness conditions, implementation, and evaluation.
 
-The underlying research explores cryptosystems operating over the cyclotomic ring:
-\[R_q = \mathbb{Z}_q[X] / \langle X^n + 1 \rangle\]
+Related topics may include:
 
-Where \(n\) denotes the polynomial degree and \(q\) represents the prime modulus matching the NTT (Number Theoretic Transform) criteria. 
+- Ring- and module-based lattice constructions;
+- Learning With Errors (LWE) and Ring-LWE assumptions;
+- polynomial arithmetic and Number Theoretic Transform (NTT) methods;
+- noise growth, modulus management, and correctness analysis;
+- efficient software implementation and reproducible evaluation;
+- security analysis and implementation limitations.
 
-The theoretical focus of this program targets the design of an **Asymmetric Modular Reduction Paradigm**. The investigation models a simplified Learning With Errors (LWE) relationship:
+The scope and claims of each construction will be stated in the corresponding research manuscript. No security level, performance improvement, constant-time property, or hardware advantage is claimed unless supported by completed analysis and reproducible evidence.
 
-\[\mathbf{c} = (\mathbf{a} \cdot \mathbf{s} + \mathbf{e}) \pmod q\]
+## Mathematical setting
 
-A primary objective of this ongoing work is to establish the formal mathematical proofs and conditional limits under which modular reduction boundaries interact with the error noise vector \(\mathbf{e}\), analyzing how coefficient reductions modulo \(q\) affect overall cryptographic variance propagation.
+A relevant algebraic setting for some ring-based constructions is
 
----
+\[
+R_q = \mathbb{Z}_q[X]/(X^n+1),
+\]
 
-## Proposed Repository Architecture
+where the choice of polynomial degree, modulus, and ring structure depends on the construction under study. A simplified LWE relation is
 
-```text
-📁 lattice-fhe-ppml/
-│
-├── 📁 src/                  # Development-stage cryptographic primitives
-│   ├── main.rs              # Execution entry point
-│   ├── poly_reduction.rs    # Core modular reduction research modules (Paper 3)
-│   ├── nizk_proof.rs        # Logarithmic zero-knowledge verifier models (Paper 2)
-│   └── crypto_utils.rs      # Mathematical utilities for NTT operations
-│
-├── 📁 benches/              # High-precision execution benchmarking setup
-│   └── throughput_tests.rs  # Preliminary latency evaluation environments (Paper 4)
-│
-├── 📜 Cargo.toml            # Rust dependency management and targets
-├── 📜 LICENSE               # Apache 2.0 formal licensing file
-└── 📜 README.md             # Technical infrastructure documentation
-```
+\[
+\mathbf{b}=\mathbf{A}\mathbf{s}+\mathbf{e}\pmod q.
+\]
 
----
+These expressions provide background notation only; they do not by themselves define a complete encryption scheme or establish its correctness or security.
 
-## Targeted Performance Profile & Benchmarking Parameters
+## Research materials and implementation status
 
-The framework's implementation phases are designed to be evaluated on isolated Intel Xeon architectures utilizing **AVX-512** vector extensions. A primary engineering goal is enforcing execution-time determinism across modular reduction loops to mitigate remote and local timing side-channel leakage.
+This repository currently serves as a research overview. The directory structure and implementation components described in future plans are not represented as completed source code unless the corresponding files are present in the repository.
 
-### Preliminary Target Metrics (Estimated Experimental Milestones)
+Planned or proposed implementation work may include polynomial arithmetic, modular reduction, cryptographic utilities, testing, and benchmarking. Experimental results will be reported only after the relevant implementation, test records, and evaluation procedures are available.
 
-| Cryptographic Operation | Target Lattice Parameters (\(n, \log q\)) | Baseline Reference (ms) | Target Performance (ms) | Projected Optimization Impact |
-| :--- | :--- | :--- | :--- | :--- |
-| **Polynomial Mult (NTT)** | \(n=4096, \log q=109\) | 4.12 | \(\mathbf{2.71}\) | Anticipated Acceleration |
-| **Homomorphic Addition** | \(n=8192, \log q=218\) | 0.85 | \(\mathbf{0.51}\) | Algorithmic Optimization |
-| **Bootstrapping Loop** | \(n=4096, \log q=109\) | 124.50 | \(\mathbf{82.17}\) | Target Variance Suppression |
-| **NIZK Proof Generation**| \(n=8192\), High-Dim | 18.40 | \(\mathbf{3.12}\) | Projected Logarithmic Scale |
+## Relationship to publications
 
-*Note: The metrics above represent preliminary project design goals and targeted milestones. Comprehensive verification under rigorous hardware profiling, explicit memory access audits, and active physical adversarial testing constitute active phases of this research program.*
+The doctoral research programme includes the planned article:
 
----
+*An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures.*
 
-## Compilation & Preliminary Evaluation
+That title identifies a planned research article; this README is not the article manuscript and does not claim that the manuscript or its experiments are contained in this repository.
 
-To build the current development binaries and evaluate host architecture vector allocation, use the following compilation pipeline:
+The following publication is separate and complementary to the doctoral research programme:
 
-```bash
-# Clone the ongoing research repository
-git clone https://github.com
-cd lattice-fhe-ppml
+*An Experimental RNS-BFV Implementation with Exact Integer-Lift Multiplication and Reproducible Correctness Audits.*
 
-# Compile with target-cpu optimization flags for vector allocation testing
-RUSTFLAGS="-C target-cpu=native" cargo build --release
+It was submitted to *IEEE Transactions on Computers* (Manuscript ID: **TC-2026-11-1363**) and is maintained in its own repository: https://github.com/jbenavidesj/paper-1-rns-bfv. It should not be confused with the doctoral thesis manuscript or treated as its substitute.
 
-# Run the preliminary benchmarking framework
-cargo test
-```
+Other complementary projects and manuscripts are maintained separately and should be identified as such in their own records.
 
----
+## Academic context
 
-## Academic Pathway & Verification Context
-This framework forms the implementation basis for an active doctoral dissertation research program titled *«A Unified Lattice-Based Framework for Post-Quantum Cryptography and Privacy-Preserving Machine Learning»*. This work is being prepared as a submission proposal to be explored via the *Individual Admission Eligibility Screening (Ronbun Hakase)* pathway at the **University of Tokyo**'s **Graduate School of Information Science and Technology**.
+The doctoral proposal is identified as **«Criptografía Homomórfica basada en retículos»**. The broader research programme may connect FHE with related lattice-based topics, but this repository does not change the proposal's title or redefine the scope of the thesis.
 
----
+Any institutional pathway, eligibility, or supervision status is subject to confirmation by the relevant university and department.
+
+## Reproducibility and reporting
+
+For each completed experiment, the project should preserve:
+
+- source code and exact revision;
+- parameter definitions and configuration;
+- build and execution instructions;
+- test outputs and raw measurements;
+- hardware and software environment;
+- limitations and assumptions.
+
+No benchmark values are presented here as measured results. Any future performance tables must distinguish measured results from targets or estimates.
+
 ## License
-This framework is licensed under the **Apache License 2.0**. Review the accompanying `LICENSE` file for explicit details regarding patent grant concessions and litigation rescission safety boundaries.
+
+A license applies only if the corresponding license file is present in this repository.
