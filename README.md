@@ -1,7 +1,8 @@
-# Criptografía Homomórfica basada en retículos
+# An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures
+
 ## Research repository
 
-This repository is associated with an ongoing independent research project on lattice-based cryptography, with fully homomorphic encryption (FHE) as its central doctoral research topic.
+This repository supports an ongoing independent research project on lattice-based fully homomorphic encryption (FHE), focusing on mathematical foundations, correctness, implementation, and evaluation of constructions intended for resource-constrained hardware architectures.
 
 **Researcher:** Juan Benavides J.  
 **Research profile:** Independent Researcher — Cryptography & Cybersecurity  
@@ -9,18 +10,16 @@ This repository is associated with an ongoing independent research project on la
 
 ## Research scope
 
-The central objective is to investigate lattice-based constructions for homomorphic encryption, including their mathematical foundations, correctness conditions, implementation, and evaluation.
-
-Related topics may include:
+The research investigates lattice-based constructions for fully homomorphic encryption, including:
 
 - Ring- and module-based lattice constructions;
 - Learning With Errors (LWE) and Ring-LWE assumptions;
 - polynomial arithmetic and Number Theoretic Transform (NTT) methods;
 - noise growth, modulus management, and correctness analysis;
-- efficient software implementation and reproducible evaluation;
-- security analysis and implementation limitations.
+- implementation efficiency under resource constraints;
+- reproducible evaluation and security analysis.
 
-The scope and claims of each construction will be stated in the corresponding research manuscript. No security level, performance improvement, constant-time property, or hardware advantage is claimed unless supported by completed analysis and reproducible evidence.
+The exact construction, parameter choices, assumptions, and claims must be established in the research manuscript. No security level, performance improvement, constant-time property, or hardware advantage is claimed unless supported by completed analysis and reproducible evidence.
 
 ## Mathematical setting
 
@@ -30,7 +29,7 @@ A relevant algebraic setting for some ring-based constructions is
 R_q = \mathbb{Z}_q[X]/(X^n+1),
 \]
 
-where the choice of polynomial degree, modulus, and ring structure depends on the construction under study. A simplified LWE relation is
+where the polynomial degree, modulus, and ring structure depend on the construction under study. A simplified LWE relation is
 
 \[
 \mathbf{b}=\mathbf{A}\mathbf{s}+\mathbf{e}\pmod q.
@@ -44,27 +43,25 @@ This repository currently serves as a research overview. The directory structure
 
 Planned or proposed implementation work may include polynomial arithmetic, modular reduction, cryptographic utilities, testing, and benchmarking. Experimental results will be reported only after the relevant implementation, test records, and evaluation procedures are available.
 
-## Relationship to publications
+## Relationship to the doctoral research programme
 
-The doctoral research programme includes the planned article:
+The title of this research article is:
 
-*An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures.*
+**An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures**
 
-That title identifies a planned research article; this README is not the article manuscript and does not claim that the manuscript or its experiments are contained in this repository.
+It is the planned Paper 1 within the doctoral research programme. This README is a repository overview, not the article manuscript, and does not claim that the complete manuscript or its experiments are contained here.
+
+The doctoral proposal concerns lattice-based homomorphic encryption. The article title above identifies this constituent research paper; it should not be confused with the title of the overall doctoral proposal.
+
+## Separate complementary publication
 
 The following publication is separate and complementary to the doctoral research programme:
 
 *An Experimental RNS-BFV Implementation with Exact Integer-Lift Multiplication and Reproducible Correctness Audits.*
 
-It was submitted to *IEEE Transactions on Computers* (Manuscript ID: **TC-2026-11-1363**) and is maintained in its own repository: https://github.com/jbenavidesj/paper-1-rns-bfv. It should not be confused with the doctoral thesis manuscript or treated as its substitute.
+It was submitted to *IEEE Transactions on Computers* (Manuscript ID: **TC-2026-11-1363**) and is maintained in its own repository: https://github.com/jbenavidesj/paper-1-rns-bfv. It is not the doctoral programme's Paper 1 and should not be treated as a substitute for this research project.
 
 Other complementary projects and manuscripts are maintained separately and should be identified as such in their own records.
-
-## Academic context
-
-The doctoral proposal is identified as **«Criptografía Homomórfica basada en retículos»**. The broader research programme may connect FHE with related lattice-based topics, but this repository does not change the proposal's title or redefine the scope of the thesis.
-
-Any institutional pathway, eligibility, or supervision status is subject to confirmation by the relevant university and department.
 
 ## Reproducibility and reporting
 
