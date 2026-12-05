@@ -155,16 +155,15 @@ impl ModPolynomial {
 
     /// Returns the centered representative of each coefficient.
     ///
-    /// For even m, the midpoint m/2 is represented as +m/2. This convention
-    /// is explicit and deterministic; callers needing another convention
-    /// must apply it at the encoding/decoding boundary.
+    /// Uses the centered interval [-floor(m/2), floor((m-1)/2)].
+    /// Thus, for even m, the midpoint m/2 is represented as -m/2.
     pub fn centered_coefficients(&self) -> Vec<i128> {
         let m = self.modulus.value as u128;
         self.coefficients
             .iter()
             .map(|&c| {
                 let c128 = c as u128;
-                if c128 * 2 > m {
+                if c128 * 2 >= m {
                     c as i128 - self.modulus.value as i128
                 } else {
                     c as i128
@@ -273,7 +272,7 @@ mod tests {
         assert_eq!(p.centered_coefficients(), &[-1, -1, 0, 1, 1]);
 
         let even = ModPolynomial::from_residues(ring(16), vec![8, 9]).unwrap();
-        assert_eq!(even.centered_coefficients(), &[8, -7]);
+        assert_eq!(even.centered_coefficients(), &[-8, -7]);
     }
 
     #[test]
