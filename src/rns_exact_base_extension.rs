@@ -133,7 +133,9 @@ pub fn exact_centered_base_extend_u128(
         return Err(BaseExtensionError::ProductOverflow);
     }
 
-    let is_negative = canonical > q_product / 2;
+    // Match the oracle interval [-floor(Q/2), ceil(Q/2)-1].
+    // For even Q, the midpoint Q/2 is the negative representative -Q/2.
+    let is_negative = canonical > (q_product - 1) / 2;
     let mut output = Vec::with_capacity(target.len());
     for &p in target {
         let mut value = 0u64;
@@ -195,6 +197,14 @@ mod tests {
         let target = [7, 11];
         let x = 15i128;
         let got = exact_centered_base_extend_u128(&encode(x, &source), &source, &target).unwrap();
+        assert_eq!(got, encode(-15, &target));
+    }
+
+    #[test]
+    fn even_product_midpoint_uses_negative_tie() {
+        let source = [2, 3, 5];
+        let target = [7, 11];
+        let got = exact_centered_base_extend_u128(&[1, 0, 0], &source, &target).unwrap();
         assert_eq!(got, encode(-15, &target));
     }
 
