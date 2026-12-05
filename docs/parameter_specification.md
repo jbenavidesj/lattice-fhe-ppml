@@ -83,7 +83,29 @@ This ensures that all such integer coefficients fit unambiguously in the centere
 
 The initial exactness claim must therefore be limited to a stated input domain and a stated family of circuits for which both the plaintext no-wrap condition and the BFV decryption-correctness condition have been proved.
 
-## 5. Previously discussed reference points
+## 5. Provisional arithmetic-circuit profile
+
+The reference workload will be described symbolically before any numerical limits are chosen:
+
+- Input coefficient bound: \(|m_i|\le B_0\).
+- Multiplication gates: binary polynomial multiplications in the negacyclic ring.
+- Multiplicative depth: at most \(D\), where depth counts the maximum number of multiplication gates on any input-to-output path.
+- Addition/subtraction: permitted, but the number of terms combined at each addition node and the overall circuit structure must be bounded.
+- Every intermediate node must have a propagated coefficient-magnitude bound.
+
+For a multiplication node with input coefficient bounds \(A\) and \(B\), its output bound is \(NAB\). For an addition or subtraction node, if its two input bounds are \(A\) and \(B\), its output bound is \(A+B\). These recurrences are to be applied to the actual circuit graph, including all intermediate values.
+
+As a reference calculation only, consider a path of \(D\) successive multiplication gates, with no additions on that path and with both operands at each level bounded by the same preceding bound. Define \(B_{d+1}=N B_d^2\), with \(B_0\) as the input bound. Then
+
+\[
+B_D\le N^{2^D-1}B_0^{2^D}.
+\]
+
+This expression is **not** a general bound for circuits containing arbitrary additions. Addition fan-in and circuit structure must be included in the node-by-node bound propagation. It also bounds plaintext coefficient magnitudes only; it is not a BFV ciphertext-noise analysis.
+
+The numerical values of \(B_0\), \(D\), addition fan-in, and total circuit size remain **open**. They must be selected from a defensible target workload rather than chosen to make a desired modulus fit.
+
+## 6. Previously discussed reference points
 
 The earlier project discussions included these illustrative points:
 
@@ -94,7 +116,7 @@ The earlier project discussions included these illustrative points:
 
 These are not exact moduli, do not specify prime factors or an RNS basis, and do not establish a security level. They must not be treated as finalized BFV parameters or imported from the separate complementary RNS-BFV paper.
 
-## 6. NTT compatibility conditions
+## 7. NTT compatibility conditions
 
 If an NTT is used for multiplication in \(R_q\), the selected modulus (or each modulus in a future multi-modulus representation) must support a primitive \(2N\)-th root of unity with the required properties. For a prime modulus, a standard sufficient condition is
 
@@ -104,7 +126,7 @@ If an NTT is used for multiplication in \(R_q\), the selected modulus (or each m
 
 The transform convention, root construction, inverse scaling, and modular arithmetic requirements must be specified and tested. A modulus of the form \(q=2^w-\delta\) is not automatically NTT-compatible.
 
-## 7. Relationship to AsymRed
+## 8. Relationship to AsymRed
 
 The current AsymRed scalar routine supports only
 
@@ -126,7 +148,7 @@ and input bound
 
 AsymRed remains a separately verified scalar arithmetic component. It is not yet established that the final BFV ciphertext modulus, or any modulus used by a transform, can or should be represented by one AsymRed modulus. If the design uses several smaller moduli, their suitability must be established individually, including NTT compatibility and the AsymRed input bound at every call site.
 
-## 8. BFV construction details — open decisions
+## 9. BFV construction details — open decisions
 
 The following details are not yet fixed:
 
@@ -143,7 +165,7 @@ The following details are not yet fixed:
 
 A simplified LWE relation such as \(\mathbf c=\mathbf a\mathbf s+\mathbf e\pmod q\) is not, by itself, a complete BFV encryption scheme or FHE construction.
 
-## 9. Decisions required before implementation
+## 10. Decisions required before implementation
 
 The next design review must settle, in order:
 
@@ -158,7 +180,7 @@ The next design review must settle, in order:
 
 Until these decisions are resolved, the repository should describe AsymRed as a verified scalar arithmetic component under its stated bounds, not as an integrated BFV subsystem.
 
-## 10. Scope guardrails
+## 11. Scope guardrails
 
 - Preserve the doctoral Paper 1 title and lattice-based FHE direction.
 - Primary scheme: BFV; BGV is only a possible later comparison.
