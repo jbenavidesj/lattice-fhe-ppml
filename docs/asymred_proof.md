@@ -2,7 +2,7 @@
 
 ## Scope
 
-This note documents the scalar reference routine in \`asymred.rs\`. It proves the mathematical result under the public input checks enforced by \`asym_red\`; it does not establish constant-time behavior, side-channel resistance, or a security property for an FHE construction.
+This note documents the scalar reference routine in `asymred.rs`. It proves the mathematical result under the public input checks enforced by `asym_red`; it does not establish constant-time behavior, side-channel resistance, or a security property for an FHE construction.
 
 Let
 
@@ -78,11 +78,11 @@ Hence \(t_2\) lies in \([0,2q)\). A single conditional subtraction of \(q\) ther
 
 ## Machine-integer bounds
 
-The proof gives \(t_2<2q<2^{56}\) for the supported widths. Therefore \(t_2\) fits in \`u64\`. Both \(t_2\) and \(q\) are below \(2^{56}\), so their signed difference fits in \`i64\`. The wrapper's checks also ensure the shifts use only the supported widths and that the modulus identity is satisfied before calling the unchecked kernel.
+The proof gives \(t_2<2q<2^{56}\) for the supported widths. Therefore \(t_2\) fits in `u64`. Both \(t_2\) and \(q\) are below \(2^{56}\), so their signed difference fits in `i64`. The wrapper's checks also ensure the shifts use only the supported widths and that the modulus identity is satisfied before calling the unchecked kernel.
 
 ## What this proof does not claim
 
 - It is a correctness argument for the stated scalar input domain, not a security proof.
 - It does not certify constant-time execution on any compiler, processor, or target.
 - It does not establish performance or hardware suitability.
-- The randomized and boundary tests in \`asymred.rs\` are empirical checks and supplement, but do not replace, this argument.
+- The randomized and boundary tests in `asymred.rs` are empirical checks and supplement, but do not replace, this argument.
