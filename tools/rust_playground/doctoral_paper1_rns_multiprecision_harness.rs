@@ -1,6 +1,7 @@
 // Rust Playground harness for doctoral thesis Paper 1 only.
 // Paste into https://play.rust-lang.org/ and select Test.
-// Includes independent golden-vector checks for a 155-bit source product.
+// Includes independent 155-bit CRT golden vectors and deterministic
+// boundary/random signed-integer vectors.
 
 mod big_uint32 {
 //! Minimal unsigned multi-precision integer for the doctoral Paper 1
@@ -478,6 +479,39 @@ mod tests {
                 [1,2,1,1,1,12,11,2,7,21,3,34,33,41,2,28,45,48,10,11,42,27,49,67,13,37,52,17,48,24],
                 [102,112,129],
             ),
+        ];
+
+        for (residues, expected) in cases {
+            let actual = exact_centered_base_extend_multiprecision(
+                &residues, &source, &target
+            ).unwrap();
+            assert_eq!(actual.as_slice(), &expected);
+        }
+    }
+
+    #[test]
+    fn deterministic_boundary_and_random_vectors_match_integer_oracle() {
+        // Fixed vectors generated from signed integers with an independent
+        // arbitrary-precision integer oracle. Q is 155 bits and even.
+        let source = [
+            2, 3, 5, 7, 11, 13, 17, 19, 23, 29,
+            31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
+            73, 79, 83, 89, 97, 101, 103, 107, 109, 113,
+        ];
+        let target = [127, 131, 137];
+        let cases: [([u64; 30], [u64; 3]); 12] = [
+            ([1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], [59,72,71]),
+            ([0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1], [60,73,72]),
+            ([0,0,3,4,2,6,4,9,8,7,30,12,0,37,29,17,5,1,56,52,50,44,40,34,26,22,20,16,14,10], [55,64,57]),
+            ([1,0,2,3,9,7,13,10,15,22,1,25,0,6,18,36,54,60,11,19,23,35,43,55,71,79,83,91,95,103], [4,8,14]),
+            ([1,2,4,6,10,12,16,18,22,28,30,36,40,42,46,52,58,60,66,70,72,78,82,88,96,100,102,106,108,112], [126,130,136]),
+            ([1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1], [1,1,1]),
+            ([1,0,3,4,2,6,4,9,8,7,30,12,0,37,29,17,5,1,56,52,50,44,40,34,26,22,20,16,14,10], [123,123,123]),
+            ([0,0,2,3,9,7,13,10,15,22,1,25,0,6,18,36,54,60,11,19,23,35,43,55,71,79,83,91,95,103], [72,67,80]),
+            ([1,1,3,5,9,11,15,17,21,27,29,35,39,41,45,51,57,59,65,69,71,77,81,87,95,99,101,105,107,111], [66,57,64]),
+            ([0,0,3,4,5,9,4,4,11,24,25,16,8,37,4,19,13,4,22,4,4,50,44,23,96,86,88,28,10,77], [93,29,114]),
+            ([1,1,0,5,10,12,12,10,2,2,17,0,31,13,45,31,3,13,13,1,59,57,21,17,71,71,89,48,103,79], [91,3,68]),
+            ([0,1,4,5,1,10,8,4,13,26,19,23,38,20,46,38,6,13,6,45,26,34,45,12,7,49,17,18,24,70], [63,57,65]),
         ];
 
         for (residues, expected) in cases {
