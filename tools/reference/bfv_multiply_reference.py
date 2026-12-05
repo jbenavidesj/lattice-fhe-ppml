@@ -9,6 +9,7 @@ This is a mathematical test model, not production cryptography:
 """
 from fractions import Fraction
 import unittest
+import random
 
 
 def fit(poly, n):
@@ -252,6 +253,59 @@ class BFVReferenceTests(unittest.TestCase):
         self.assertEqual(result["quotient"], [0, -1, 1, -1])
         self.assertEqual(result["quotient_prime"], [0, 1, -1, 1])
         self.assertEqual(result["noise"], [-29, 3, 31, -27])
+
+    def test_deterministic_randomized_quotient_aware_products(self):
+        rng = random.Random(20261205)
+        nonzero_quotient_pairs = 0
+
+        for _ in range(200):
+            secret = [rng.randint(-1, 1) for _ in range(self.n)]
+            message = [0] * self.n
+            message_prime = [0] * self.n
+            message[rng.randrange(self.n)] = rng.choice([-1, 1])
+            message_prime[rng.randrange(self.n)] = rng.choice([-1, 1])
+            error = [rng.randint(-1, 1) for _ in range(self.n)]
+            error_prime = [rng.randint(-1, 1) for _ in range(self.n)]
+            c1 = [rng.randint(-self.q // 2, self.q // 2)
+                  for _ in range(self.n)]
+            c1_prime = [rng.randint(-self.q // 2, self.q // 2)
+                        for _ in range(self.n)]
+
+            delta = self.q // self.t
+            phase_1 = add([delta * x for x in message], error, self.n)
+            phase_2 = add(
+                [delta * x for x in message_prime], error_prime, self.n
+            )
+            c0 = centered_lift(
+                sub(phase_1, negacyclic_mul(c1, secret, self.n), self.n),
+                self.q, self.n
+            )
+            c0_prime = centered_lift(
+                sub(
+                    phase_2,
+                    negacyclic_mul(c1_prime, secret, self.n), self.n
+                ), self.q, self.n
+            )
+
+            result = quotient_aware_noise_identity(
+                message, error, message_prime, error_prime,
+                c0, c1, c0_prime, c1_prime,
+                secret, self.q, self.t, self.n
+            )
+            nonzero_quotient_pairs += int(
+                any(result["quotient"]) and any(result["quotient_prime"])
+            )
+
+            decoded = [
+                round_nearest_away_from_zero(x * self.t, self.q) % self.t
+                for x in result["output_phase_centered"]
+            ]
+            expected = [
+                x % self.t for x in result["plaintext_product"]
+            ]
+            self.assertEqual(decoded, expected)
+
+        self.assertGreater(nonzero_quotient_pairs, 0)
 
     def test_reducing_tensor_before_scaling_is_not_equivalent(self):
         result = quotient_aware_noise_identity(
