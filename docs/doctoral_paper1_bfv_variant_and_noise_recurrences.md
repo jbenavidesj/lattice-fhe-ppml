@@ -161,115 +161,84 @@ The product message satisfies
 
 This is the tensor-phase bound only. It is not yet the noise of a valid BFV product ciphertext, because the scale must be reduced from approximately (Delta^2) to approximately (Delta).
 
-## 7. Componentwise BFV scale-and-round and its error term
+## 7. Multiplication scale-and-round: unresolved lift issue
 
-For this baseline, define the conceptual scale-and-round map on each tensor component coefficient by coefficient:
+The tensor identity in Section 6 is valid before reduction:
 [
-widehat d_j=leftlfloorrac{t}{Q}widetilde d_jightceilpmod Q,
-quad j=0,1,2,
+d_0+d_1s+d_2s^2=(Delta m+e)(Delta m'+e').
 ]
-where (widetilde d_j) is the declared integer lift and nearest-integer ties are excluded by a strict bound or resolved by a fixed implementation rule.
+However, it does **not** by itself justify scaling each tensor component independently and then treating the decryption phase as exactly (t/Q) times the original tensor phase.
 
-For each coefficient, write
-[
-widehat d_j=rac{t}{Q}widetilde d_j+ho_j,
-qquad |ho_{j,k}|le	frac12.
-]
-The post-scale decryption phase is
-[
-widehat d_0+widehat d_1s+widehat d_2s^2.
-]
-Its rounding contribution is exactly
-[
-ho_0+ho_1s+ho_2s^2.
-]
-A safe coefficientwise bound is
-[
-E_{round}le	frac12left(1+|s|_1+|s^2|_1ight).
-]
-The bound is conservative and may be tightened only with a separately proved property of the rounding-error vectors.
+The reason is that componentwise scale-and-round acts on chosen integer representatives of (d_0,d_1,d_2). Changing a component lift by a multiple of (Q) changes its scaled value by a multiple of (t), and the weighted sum with powers of (s) must be analyzed under the exact modular decoding convention. The effect cannot be discarded merely because the unscaled components represent the same residues modulo (Q).
 
-The scaled message term is
-[
-rac{t}{Q}Delta^2mm'
-=Delta mm'-rac{Delta r}{Q}mm',
-]
-because (Q=tDelta+r). Thus the floor remainder produces a deterministic scale discrepancy; it must not be omitted.
+Consequently, the post-multiplication noise formula and the bound previously contemplated from a simple sum of three rounding errors are **not established** by this note. No closed (E_{mul}) recurrence is asserted here.
 
-Under the no-plaintext-wrap condition for the product, the ideal product message is (mm'). The complete post-multiplication error relative to (Delta mm') is therefore represented by
-[
-e_{mul}=
-rac{t}{Q}left[Delta(me'+m'e)+ee'ight]
--rac{Delta r}{Q}mm'
-+ho_0+ho_1s+ho_2s^2,
-]
-with the understanding that the component rounding is performed on the actual chosen integer lifts and all products are in the negacyclic ring.
+Before adopting a multiplication convention, the project must select one named BFV variant and specify, without ambiguity:
+- the tensor component residues and their canonical/centered lifts;
+- whether scaling is applied before or after any modulus reduction;
+- the exact rounding and tie convention;
+- how the resulting component vector is interpreted modulo (Q);
+- the induced decryption-phase identity, including all lift/wrap terms;
+- a coefficientwise bound for every additional term.
 
-A conservative bound follows:
-[
-E_{mul}le
-rac{t}{Q}E_{tensor}
-+rac{Delta r}{Q}NMM'
-+rac12(1+|s|_1+|s^2|_1).
-]
-This expression is a symbolic sufficient bound for the stated conceptual componentwise scale-and-round convention. Before implementation, the precise modular representative and component-lift procedure must be fixed and the formula must be checked against an arbitrary-precision reference. It must not be silently substituted for a different library's BFV multiplication convention.
+That identity must first be derived on paper and then checked against an arbitrary-precision reference implementation. The RNS implementation must match that reference exactly. Until then, ciphertext-ciphertext multiplication is not ready for implementation and no multiplication noise budget may be claimed.
 
 ## 8. Relinearization and deferred relinearization
 
-Immediately after tensor multiplication, the ciphertext is size three and its phase is represented by (d_0+d_1s+d_2s^2), or by the scaled components after the scale-and-round operation above.
-
-Relinearization uses an evaluation key to replace the (s^2) contribution. Let the exact key-switching procedure produce a size-two ciphertext whose phase differs from the pre-switch phase by (e_{ks}). Then the post-relinearization error satisfies
+Before relinearization, a size-three tensor ciphertext has the formal phase
 [
-E_{rel}le E_{mul}+E_{ks}.
+d_0+d_1s+d_2s^2.
 ]
-The value (E_{ks}) must be derived from the evaluation-key error distribution, gadget decomposition, digit bounds, and negacyclic products. It is not assigned a numerical value here.
+This algebraic identity is valid for the tensor product. It does not establish that a scale-managed BFV product has been correctly formed.
 
-For deferred relinearization, retain every component and its associated secret power. For a size-((k+1)) ciphertext with phase
+Once a valid multiplication/scale-and-round convention is fixed, relinearization must replace the (s^2) contribution using a specified evaluation key and gadget decomposition. If the resulting size-two ciphertext phase differs from the pre-switch phase by a key-switching error (e_{ks}), then that error must be included in the complete post-switch correctness analysis. No numerical or symbolic (E_{ks}) bound is asserted until the evaluation-key equations, digit bounds, and error distribution are specified.
+
+For deferred relinearization, retain every ciphertext component and its associated secret power. For a size-((k+1)) ciphertext with phase
 [
 sum_{j=0}^{k}c_js^j,
 ]
-the implementation may defer key switching only while it preserves this full phase identity and its coefficient bounds. At the eventual key switch, include the corresponding key-switching error. A deferred schedule can change memory, multiplication cost, and the number/shape of key switches; it does not make the component error disappear.
+the implementation may defer key switching only while it preserves this full phase identity and proves bounds for all components and intermediate products. At the eventual key switch, include the corresponding key-switching error. Deferral does not permit dropping components or treating a larger ciphertext as size two.
 
-Equivalence tests must compare immediate and deferred paths after decryption using the same reference variant, and must verify the complete component vector before switching. No speedup is implied.
+Equivalence tests must compare immediate and deferred paths only after the same fully specified BFV multiplication and key-switching conventions have been implemented. No speedup is implied.
 
 ## 9. Circuit recurrence interface
 
-For a circuit node, retain at least the tuple
+For every circuit node, retain at least
 [
-(M,E,	ext{ciphertext size},	ext{depth},	ext{lift/no-wrap status}).
+(M,E,	ext{ciphertext size},	ext{depth},	ext{lift/no-wrap status}),
 ]
-Apply the following symbolic transitions:
+where (M) is the plaintext coefficient bound and (E) is a proven complete decryption-error bound.
 
-- Addition/subtraction, no plaintext wrap:
+The following transitions are currently justified under the stated no-wrap and lift assumptions:
+
+- Addition/subtraction of size-two ciphertexts:
   [
-  M_{out}le M_1+M_2,quad E_{out}le E_1+E_2.
+  M_{out}le M_1+M_2,qquad E_{out}le E_1+E_2.
   ]
 - Negacyclic plaintext multiplication:
   [
   M_{out}le NM_1M_2.
   ]
-- Ciphertext multiplication followed by the stated componentwise scale-and-round:
-  use the (E_{mul}) formula in Section 7, with both input (M_i,E_i), and then add the proven key-switch bound if relinearized.
 - Plaintext scalar multiplication by integer (a), before modular wrap:
   [
-  M_{out}le |a|M,quad E_{out}le |a|E.
+  M_{out}le |a|M,qquad E_{out}le |a|E.
   ]
 
-Every node must satisfy the strict decryption condition
+Ciphertext-ciphertext multiplication is deliberately **not** given a recurrence until Section 7's lift and scale-and-round obligations are resolved. Relinearization is likewise not assigned a noise recurrence until its evaluation-key construction is specified.
+
+For every supported size-two ciphertext node, the final correctness check remains
 [
 tE_{out}+rM_{out}<Q/2
 ]
-under the corresponding message representative and lift convention. A circuit is accepted only if every supported intermediate and final node meets its bound.
+for the exact centered-lift and decoding convention. A circuit is accepted only if every intermediate and final node meets its proven bound.
 
 ## 10. RNS equivalence requirement
 
-The RNS implementation must represent the same conceptual modulus (Q) and produce exactly the same result as the arbitrary-precision single-modulus reference for:
-- componentwise addition/subtraction;
-- tensor multiplication;
-- componentwise scale-and-round;
-- relinearization/key switching once specified.
+The RNS implementation must represent the same conceptual modulus (Q) and match an arbitrary-precision single-modulus reference for every operation that has been fully specified.
 
-The CRT oracle is the independent reference. Approximate base conversion is excluded from the correctness path until a separate error proof is added to the recurrence.
+Currently this includes exact modular addition/subtraction and the already specified polynomial arithmetic. Tensor multiplication as an algebraic operation can be tested independently, but BFV scale-and-round and relinearization must not be declared validated until their lift conventions and equations are fixed.
+
+The CRT oracle is the independent reference. Approximate base conversion is excluded from the correctness path until a separate error proof is incorporated into the decryption analysis.
 
 ## 11. Open obligations
 
