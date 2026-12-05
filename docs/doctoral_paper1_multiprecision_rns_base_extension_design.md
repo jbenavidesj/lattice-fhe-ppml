@@ -48,14 +48,13 @@ One standard sequential recurrence is:
 
 1. Set \(v_i^{(0)}=r_i\).
 2. At stage \(i\), set \(d_i=v_i^{(i)}\).
-3. For each \(j>i\), update
-   \[
+3. For each \\(j>i\\), update
+   \\[
    v_j^{(i+1)}=
-   (v_j^{(i)}-d_i)
-   (\prod_{h=0}^{i-1}q_h)^{-1}
-   \pmod{q_j}.
-   \]
-   The implementation should compute the inverse of the accumulated prefix product modulo \(q_j\), or equivalently use a verified incremental Garner recurrence.
+   (v_j^{(i)}-d_i)q_i^{-1}
+   \\pmod{q_j}.
+   \\]
+   Here the inverse is the modular inverse of the single source modulus \\(q_i\\) modulo \\(q_j\\). The accumulated prefix has already been divided out by the preceding stages; applying its inverse again would be incorrect.
 
 The exact recurrence and its indexing must be independently checked against the CRT oracle before coding is accepted. In particular, the implementation must not assume that a machine-word product of source moduli fits in a native integer.
 
