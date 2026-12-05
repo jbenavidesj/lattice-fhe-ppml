@@ -147,7 +147,43 @@ In the Horner circuit, multiplication depth is at most \(d\) when each multiplic
 
 The initial workload parameters \(X\), \(A\), and \(d\) remain **open**. They must be selected from a meaningful target computation and then used to derive \(t\), rather than selected retrospectively to fit a preferred modulus.
 
-## 7. Previously discussed reference points
+
+## 7. Provisional scalar polynomial-evaluation test profile
+
+For a first reproducible arithmetic test, use the following **provisional workload profile**:
+
+- Encrypted scalar input: \(|x|\le X=10\).
+- Public polynomial coefficients: \(|a_j|\le A=10\).
+- Maximum polynomial degree: \(d=3\).
+- Evaluation algorithm: Horner's rule.
+- Maximum multiplication depth: three ciphertext-ciphertext multiplication levels in the conservative circuit model.
+
+For
+
+\[
+f(x)=a_0+a_1x+a_2x^2+a_3x^3,
+\]
+
+the conservative coefficient/value bound is
+
+\[
+|f(x)|\le 10(1+10+10^2+10^3)=11110.
+\]
+
+The Horner partial values are bounded by the same geometric-series recurrence; the largest bound is 11110. Therefore, the sufficient plaintext no-wrap condition for this profile is
+
+\[
+t>2\cdot11110=22220.
+\]
+
+This is a **workload-derived lower bound only**, not a final choice of plaintext modulus. The selected \(t\) must also be compatible with the chosen BFV variant and its correctness analysis. In particular, this calculation says nothing by itself about ciphertext noise, security, or whether the eventual ciphertext modulus \(q\) is adequate.
+
+The profile is intended as a small functional test domain, not as a claim that cubic evaluation is the final application workload. Its parameters may be revised if a concrete target application justifies a different domain or circuit.
+
+**Representation caveat:** embedding \(x\) and all \(a_j\) as constant polynomials tests scalar integer polynomial evaluation in the constant-coefficient subring. It does not test general negacyclic convolution. A separate ring-level test must use nonconstant polynomial operands and verify the signed wrap rule \(X^N=-1\).
+
+
+## 8. Previously discussed reference points
 
 The earlier project discussions included these illustrative points:
 
@@ -158,7 +194,7 @@ The earlier project discussions included these illustrative points:
 
 These are not exact moduli, do not specify prime factors or an RNS basis, and do not establish a security level. They must not be treated as finalized BFV parameters or imported from the separate complementary RNS-BFV paper.
 
-## 8. NTT compatibility conditions
+## 9. NTT compatibility conditions
 
 If an NTT is used for multiplication in \(R_q\), the selected modulus (or each modulus in a future multi-modulus representation) must support a primitive \(2N\)-th root of unity with the required properties. For a prime modulus, a standard sufficient condition is
 
@@ -168,7 +204,7 @@ If an NTT is used for multiplication in \(R_q\), the selected modulus (or each m
 
 The transform convention, root construction, inverse scaling, and modular arithmetic requirements must be specified and tested. A modulus of the form \(q=2^w-\delta\) is not automatically NTT-compatible.
 
-## 9. Relationship to AsymRed
+## 10. Relationship to AsymRed
 
 The current AsymRed scalar routine supports only
 
@@ -190,7 +226,7 @@ and input bound
 
 AsymRed remains a separately verified scalar arithmetic component. It is not yet established that the final BFV ciphertext modulus, or any modulus used by a transform, can or should be represented by one AsymRed modulus. If the design uses several smaller moduli, their suitability must be established individually, including NTT compatibility and the AsymRed input bound at every call site.
 
-## 10. BFV construction details — open decisions
+## 11. BFV construction details — open decisions
 
 The following details are not yet fixed:
 
@@ -207,7 +243,7 @@ The following details are not yet fixed:
 
 A simplified LWE relation such as \(\mathbf c=\mathbf a\mathbf s+\mathbf e\pmod q\) is not, by itself, a complete BFV encryption scheme or FHE construction.
 
-## 11. Decisions required before implementation
+## 12. Decisions required before implementation
 
 The next design review must settle, in order:
 
@@ -222,7 +258,7 @@ The next design review must settle, in order:
 
 Until these decisions are resolved, the repository should describe AsymRed as a verified scalar arithmetic component under its stated bounds, not as an integrated BFV subsystem.
 
-## 12. Scope guardrails
+## 13. Scope guardrails
 
 - Preserve the doctoral Paper 1 title and lattice-based FHE direction.
 - Primary scheme: BFV; BGV is only a possible later comparison.
