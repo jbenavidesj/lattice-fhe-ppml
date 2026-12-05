@@ -168,7 +168,11 @@ mod tests {
 
     #[test]
     fn product_over_128_bits_and_negative_centered_value() {
-        let source = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
+        let source = [
+            2, 3, 5, 7, 11, 13, 17, 19, 23, 29,
+            31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
+            73, 79, 83, 89, 97, 101, 103, 107, 109, 113,
+        ];
         let target = [101, 103, 107];
         let mut q = BigUint32::product_u64(&source).unwrap();
         assert!(q.limbs().len() > 4);
