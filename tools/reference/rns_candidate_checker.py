@@ -37,6 +37,41 @@ def is_prime_u64(n: int) -> bool:
     return True
 
 
+def prime_factors(n: int) -> tuple[int, ...]:
+    """Return the distinct prime factors of a positive integer."""
+    factors = []
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            factors.append(d)
+            while n % d == 0:
+                n //= d
+        d = 3 if d == 2 else d + 2
+    if n > 1:
+        factors.append(n)
+    return tuple(factors)
+
+
+def find_primitive_root_of_order(q: int, order: int, search_limit: int = 10000):
+    """Find and verify an element of exact order 'order' in F_q.
+
+    Returns None if the bounded search finds no root. A successful result is
+    verified by checking root**order == 1 and root**(order/p) != 1 for
+    every distinct prime factor p of order.
+    """
+    if not is_prime_u64(q) or order < 2 or (q - 1) % order != 0:
+        return None
+    exponent = (q - 1) // order
+    factors = prime_factors(order)
+    for base in range(2, min(q, search_limit + 1)):
+        root = pow(base, exponent, q)
+        if root != 1 and pow(root, order, q) == 1 and all(
+            pow(root, order // p, q) != 1 for p in factors
+        ):
+            return root
+    return None
+
+
 def asymred_form(q: int):
     """Return (w, delta) for supported q=2**w-delta, else None."""
     for w in (54, 55):
@@ -72,6 +107,10 @@ def inspect_candidates(moduli, N: int, callsite_z_max=None):
             "primality_u64": prime,
             "ntt_divisibility": divides,
             "prime_field_ntt_candidate": prime is True and divides,
+            "ntt_root_order_2N": (
+                find_primitive_root_of_order(q, 2 * N)
+                if prime is True and divides else None
+            ),
             "asymred_form": form,
             "asymred_callsite_domain": domain_ok,
         })
@@ -100,6 +139,14 @@ class TestCandidateChecker(unittest.TestCase):
         self.assertTrue(report["limbs"][0]["ntt_divisibility"])
         self.assertTrue(report["limbs"][0]["prime_field_ntt_candidate"])
         self.assertTrue(report["limbs"][1]["prime_field_ntt_candidate"])
+
+    def test_exact_order_ntt_root(self):
+        root = find_primitive_root_of_order(17, 8)
+        self.assertIsNotNone(root)
+        self.assertEqual(pow(root, 8, 17), 1)
+        for p in prime_factors(8):
+            self.assertNotEqual(pow(root, 8 // p, 17), 1)
+        self.assertIsNone(find_primitive_root_of_order(19, 8))
 
     def test_pairwise_coprimality(self):
         self.assertTrue(inspect_candidates((17, 41), 4)["pairwise_coprime"])
