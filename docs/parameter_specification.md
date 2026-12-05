@@ -14,17 +14,76 @@ BGV remains a possible alternative for a later, limited technical comparison. It
 
 The choice of BFV provides a concrete basis for studying exact modular arithmetic, decryption correctness, and noise growth under homomorphic operations. This selection does not by itself establish a secure or complete FHE construction; the full parameter set, distributions, correctness analysis, and security estimate remain to be specified.
 
-## 2. Polynomial ring baseline
+## 2. Polynomial ring and plaintext representation
 
-The previously discussed ring is the negacyclic polynomial ring
+The negacyclic polynomial ring baseline is
 
 \[
-R_q = \mathbb{Z}_q[X]/(X^N+1).
+R_q = \mathbb{Z}_q[X]/(X^N+1),
 \]
 
-The polynomial degree \(N\) is intended to be a power of two. Exact \(N\) remains **open**.
+with plaintext ring
 
-## 3. Previously discussed reference points
+\[
+R_t = \mathbb{Z}_t[X]/(X^N+1).
+\]
+
+The polynomial degree \(N\) is intended to be a power of two. Its exact value remains **open**.
+
+A plaintext message is represented as a polynomial of degree less than \(N\),
+
+\[
+m(X)=\sum_{i=0}^{N-1}m_iX^i,
+\]
+
+where each coefficient is an integer encoded modulo the plaintext modulus \(t\). Signed coefficients use the centered representative interval
+
+\[
+-\left\lfloor\frac{t}{2}\right\rfloor
+\le m_i \le
+\left\lfloor\frac{t-1}{2}\right\rfloor.
+\]
+
+Thus, the initial data model is a vector of up to \(N\) signed integer coefficients. A scalar can be represented in the constant coefficient, and structured vectors can occupy multiple coefficients. Application-specific packing or SIMD batching is not assumed in this first design stage.
+
+## 3. Initial arithmetic functionality
+
+The first implementation target is limited to:
+
+1. Homomorphic addition of plaintext polynomials.
+2. Homomorphic subtraction of plaintext polynomials.
+3. Homomorphic multiplication in the negacyclic ring, using \(X^N=-1\).
+4. Composition of these operations in arithmetic circuits of explicitly bounded depth and magnitude.
+
+Division and approximate numerical operations are outside the initial scope. Bootstrapping and SIMD batching are also excluded unless later justified by the design.
+
+For coefficient vectors, addition and subtraction are coefficient-wise modulo \(t\). Multiplication is negacyclic polynomial convolution: terms of degree at least \(N\) are folded back using \(X^N=-1\).
+
+## 4. Exact-integer interpretation and no-wrap condition
+
+BFV plaintext arithmetic is modular. It agrees with ordinary signed-integer arithmetic only while every intermediate coefficient has a unique intended centered representative and no modular wraparound occurs.
+
+Suppose the absolute values of all coefficients of two input polynomials are bounded by \(A\) and \(B\). Conservative coefficient bounds are:
+
+| Operation | Bound on the absolute value of each output coefficient |
+|---|---:|
+| Addition | \(A+B\) |
+| Subtraction | \(A+B\) |
+| Negacyclic multiplication | \(NAB\) |
+
+The multiplication bound follows because each output coefficient is a signed sum of at most \(N\) products, each bounded in absolute value by \(AB\).
+
+For a circuit, these bounds must be propagated operation by operation. Let \(M\) be a proven upper bound on the absolute value of every coefficient at every intermediate stage. A sufficient plaintext no-wrap condition is
+
+\[
+2M < t.
+\]
+
+This ensures that all such integer coefficients fit unambiguously in the centered representative interval. The condition is a plaintext representation requirement; it does **not** by itself guarantee BFV decryption correctness. The ciphertext noise bound must be analyzed separately for the selected BFV variant and parameters.
+
+The initial exactness claim must therefore be limited to a stated input domain and a stated family of circuits for which both the plaintext no-wrap condition and the BFV decryption-correctness condition have been proved.
+
+## 5. Previously discussed reference points
 
 The earlier project discussions included these illustrative points:
 
@@ -35,7 +94,7 @@ The earlier project discussions included these illustrative points:
 
 These are not exact moduli, do not specify prime factors or an RNS basis, and do not establish a security level. They must not be treated as finalized BFV parameters or imported from the separate complementary RNS-BFV paper.
 
-## 4. NTT compatibility conditions
+## 6. NTT compatibility conditions
 
 If an NTT is used for multiplication in \(R_q\), the selected modulus (or each modulus in a future multi-modulus representation) must support a primitive \(2N\)-th root of unity with the required properties. For a prime modulus, a standard sufficient condition is
 
@@ -45,7 +104,7 @@ If an NTT is used for multiplication in \(R_q\), the selected modulus (or each m
 
 The transform convention, root construction, inverse scaling, and modular arithmetic requirements must be specified and tested. A modulus of the form \(q=2^w-\delta\) is not automatically NTT-compatible.
 
-## 5. Relationship to AsymRed
+## 7. Relationship to AsymRed
 
 The current AsymRed scalar routine supports only
 
@@ -67,7 +126,7 @@ and input bound
 
 AsymRed remains a separately verified scalar arithmetic component. It is not yet established that the final BFV ciphertext modulus, or any modulus used by a transform, can or should be represented by one AsymRed modulus. If the design uses several smaller moduli, their suitability must be established individually, including NTT compatibility and the AsymRed input bound at every call site.
 
-## 6. BFV construction details — open decisions
+## 8. BFV construction details — open decisions
 
 The following details are not yet fixed:
 
@@ -76,7 +135,7 @@ The following details are not yet fixed:
 - modulus architecture: one modulus or a rigorously specified multi-modulus/RNS basis;
 - exact modulus values and NTT compatibility, if NTT is selected;
 - secret-key and error distributions and their parameters;
-- plaintext modulus and encoding of integer data;
+- exact plaintext modulus \(t\), selected from a declared coefficient range and circuit bound;
 - ciphertext and evaluation-key representations;
 - decryption correctness condition and noise budget;
 - multiplication, relinearization, key switching, and any decision about bootstrapping;
@@ -84,24 +143,27 @@ The following details are not yet fixed:
 
 A simplified LWE relation such as \(\mathbf c=\mathbf a\mathbf s+\mathbf e\pmod q\) is not, by itself, a complete BFV encryption scheme or FHE construction.
 
-## 7. Decisions required before implementation
+## 9. Decisions required before implementation
 
 The next design review must settle, in order:
 
-1. Exact ring degree \(N\), with rationale.
-2. Plaintext modulus and intended integer message range.
-3. Exact ciphertext-modulus architecture and values.
-4. NTT/transform requirements and compatibility, if NTT is selected.
-5. Secret, error, ciphertext, and evaluation-key distributions/representations.
-6. Correctness/noise analysis and a security estimate.
-7. The precise interface and proven operand bounds for any AsymRed call sites.
+1. Intended application-level coefficient range and circuit family/depth.
+2. Exact ring degree \(N\), with rationale.
+3. Plaintext modulus \(t\), sufficient for the proven no-wrap bound.
+4. Exact ciphertext-modulus architecture and values.
+5. NTT/transform requirements and compatibility, if NTT is selected.
+6. Secret, error, ciphertext, and evaluation-key distributions/representations.
+7. BFV decryption correctness/noise analysis and a security estimate.
+8. The precise interface and proven operand bounds for any AsymRed call sites.
 
 Until these decisions are resolved, the repository should describe AsymRed as a verified scalar arithmetic component under its stated bounds, not as an integrated BFV subsystem.
 
-## 8. Scope guardrails
+## 10. Scope guardrails
 
 - Preserve the doctoral Paper 1 title and lattice-based FHE direction.
 - Primary scheme: BFV; BGV is only a possible later comparison.
+- Represent plaintexts initially as polynomials with signed integer coefficients.
+- Claim exact integer semantics only within a proven no-wrap domain and after BFV decryption correctness is established.
 - Keep the implementation target to software on general-purpose processors.
 - Do not add FPGA, ASIC, or dedicated-hardware work.
 - Keep this project separate from the complementary RNS-BFV paper.
