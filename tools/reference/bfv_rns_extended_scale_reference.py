@@ -191,7 +191,7 @@ class ExtendedBasisTests(unittest.TestCase):
         self.assertTrue(all(diagnostics))
 
     def test_randomized_tensor_coefficients_match_direct_oracle(self):
-        rng = random.Random(0xBFV2026)
+        rng = random.Random(0xBF2026)
         for _ in range(1000):
             tensor = [
                 [rng.randint(-self.n * self.q * self.q // 2,
@@ -241,7 +241,7 @@ class ExtendedBasisTests(unittest.TestCase):
     def test_crt_roundtrip_on_signed_boundary_values(self):
         basis = self.q_basis + self.p_basis
         modulus = product(basis)
-        for value in (-modulus // 2, -1, 0, 1, modulus // 2):
+        for value in (-(modulus // 2), -1, 0, 1, modulus // 2):
             reconstructed = centered(reconstruct(encode(value, basis), basis),
                                       modulus)
             self.assertEqual(reconstructed, value)
