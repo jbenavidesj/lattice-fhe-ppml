@@ -35,7 +35,7 @@ The final technical scope and methods will be established by the research itself
 
 The AsymRed routine is a supporting arithmetic component, not a complete FHE scheme. Its proof covers the stated mathematical input domain; it does not establish constant-time execution, side-channel resistance, FHE security, or performance.
 
-The Rust unit tests are present in the source file, but native Rust test execution has not yet been confirmed for the current revision. An independent Python differential check was performed separately; it is not a substitute for compiling and running the Rust tests.
+The Rust unit tests in `asymred.rs` have been executed successfully in Rust Playground: **5 passed, 0 failed**. This was a browser-based Rust test run, not a native build on the researcher's local machine and not a GitHub Actions run. The exact compiler version and a shareable Playground permalink were not recorded. The execution details and complete output are preserved in [the Rust test record](docs/asymred_rust_test_record.md). An independent Python differential check was also performed separately; it is distinct from the Rust test execution.
 
 ## Reproducibility
 
