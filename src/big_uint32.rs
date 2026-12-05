@@ -164,12 +164,131 @@ impl BigUint32 {
         }
         Some(out)
     }
+    fn bit_len(&self) -> usize {
+        match self.limbs.last() {
+            None => 0,
+            Some(&top) => (self.limbs.len() - 1) * 32 + (32 - top.leading_zeros() as usize),
+        }
+    }
+
+    fn bit(&self, index: usize) -> bool {
+        self.limbs.get(index / 32)
+            .map(|limb| ((limb >> (index % 32)) & 1) != 0)
+            .unwrap_or(false)
+    }
+
+    fn shl1_assign(&mut self) {
+        let mut carry = 0u32;
+        for limb in &mut self.limbs {
+            let next = *limb >> 31;
+            *limb = (*limb << 1) | carry;
+            carry = next;
+        }
+        if carry != 0 {
+            self.limbs.push(carry);
+        }
+    }
+
+    fn set_bit(&mut self, index: usize) {
+        let limb_index = index / 32;
+        if self.limbs.len() <= limb_index {
+            self.limbs.resize(limb_index + 1, 0);
+        }
+        self.limbs[limb_index] |= 1u32 << (index % 32);
+    }
+
+    /// Exact schoolbook multiplication of two arbitrary-width unsigned values.
+    pub fn mul(&self, other: &Self) -> Self {
+        if self.is_zero() || other.is_zero() {
+            return Self::zero();
+        }
+        let mut out = vec![0u32; self.limbs.len() + other.limbs.len()];
+        for (i, &a) in self.limbs.iter().enumerate() {
+            let mut carry = 0u128;
+            for (j, &b) in other.limbs.iter().enumerate() {
+                let index = i + j;
+                let value = out[index] as u128 + (a as u128) * (b as u128) + carry;
+                out[index] = value as u32;
+                carry = value >> 32;
+            }
+            let mut index = i + other.limbs.len();
+            while carry != 0 {
+                if index == out.len() {
+                    out.push(0);
+                }
+                let value = out[index] as u128 + carry;
+                out[index] = value as u32;
+                carry = value >> 32;
+                index += 1;
+            }
+        }
+        let mut result = Self { limbs: out };
+        result.normalize();
+        result
+    }
+
+    /// Exact unsigned division, returning (quotient, remainder).
+    /// Returns None when the divisor is zero.
+    pub fn div_rem(&self, divisor: &Self) -> Option<(Self, Self)> {
+        if divisor.is_zero() {
+            return None;
+        }
+        if self.cmp_mag(divisor) == Ordering::Less {
+            return Some((Self::zero(), self.clone()));
+        }
+        let mut quotient = Self::zero();
+        let mut remainder = Self::zero();
+        for index in (0..self.bit_len()).rev() {
+            remainder.shl1_assign();
+            if self.bit(index) {
+                remainder.add_assign(&Self::from_u64(1));
+            }
+            if remainder.cmp_mag(divisor) != Ordering::Less {
+                remainder.sub_assign(divisor).expect("comparison established ordering");
+                quotient.set_bit(index);
+            }
+        }
+        quotient.normalize();
+        remainder.normalize();
+        Some((quotient, remainder))
+    }
+
 }
 
 #[cfg(test)]
 mod tests {
     use super::{BigUint32, BigUint32Error};
     use core::cmp::Ordering;
+
+
+    #[test]
+    fn arbitrary_width_multiplication_matches_small_integer_oracle() {
+        for a in 0u64..100 {
+            for b in 0u64..100 {
+                let product = BigUint32::from_u64(a).mul(&BigUint32::from_u64(b));
+                assert_eq!(product, BigUint32::from_u64(a * b));
+            }
+        }
+    }
+
+    #[test]
+    fn arbitrary_width_division_reconstructs_large_values() {
+        let numerator = BigUint32::product_u64(&[u64::MAX, 97, 101, 103]).unwrap();
+        let divisor = BigUint32::product_u64(&[97, 103]).unwrap();
+        let (quotient, remainder) = numerator.div_rem(&divisor).unwrap();
+        assert_eq!(quotient, BigUint32::product_u64(&[u64::MAX, 101]).unwrap());
+        assert!(remainder.is_zero());
+    }
+
+    #[test]
+    fn division_handles_remainder_and_zero_divisor() {
+        let numerator = BigUint32::from_u64(1000);
+        let divisor = BigUint32::from_u64(33);
+        let (q, r) = numerator.div_rem(&divisor).unwrap();
+        assert_eq!(q, BigUint32::from_u64(30));
+        assert_eq!(r, BigUint32::from_u64(10));
+        assert!(numerator.div_rem(&BigUint32::zero()).is_none());
+    }
 
     #[test]
     fn zero_and_normalization() {
