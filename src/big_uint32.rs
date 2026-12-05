@@ -244,7 +244,7 @@ mod tests {
     fn product_exceeds_u128_without_truncation() {
         let factors = [u64::MAX, u64::MAX, u64::MAX];
         let product = BigUint32::product_u64(&factors).unwrap();
-        assert!(product.limbs().len() > 8);
+        assert!(product.limbs().len() > 4);
         assert_eq!(product.rem_u64(65537), Some(
             factors.iter().fold(1u128, |acc, x| (acc * (*x as u128)) % 65537) as u64
         ));
