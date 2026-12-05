@@ -153,6 +153,12 @@ coefficientwise, with a fixed tie rule. The output tensor ciphertext is
 
 This distinction is essential. Reducing \(d_j\) modulo \(Q\) before scaling is not an equivalent operation. An exact RNS implementation must therefore support the unreduced tensor products and the subsequent scale-and-round operation, for example through a rigorously sufficient extended basis or exact multiprecision reference path.
 
+For an RNS realization, distinguish the ciphertext modulus (Q) from an auxiliary extension modulus (P). The standard extended-basis route lifts the input ciphertexts from basis (Q) to basis (QP), forms the tensor product modulo (QP), scales down by (t/Q) into basis (P), and then switches the result back to basis (Q). The exact-integer oracle above defines the intended result independently of that implementation.
+
+A simple sufficient worst-case condition for the (QP) tensor representation to preserve the centered integer tensor coefficients is (P>NQ), assuming every input ciphertext coefficient is represented in the centered interval of magnitude at most (Q/2). Indeed, each coefficient of (d_0) or (d_2) is bounded by (NQ^2/4), while each coefficient of (d_1), a sum of two negacyclic products, is bounded by (NQ^2/2). Thus (QP>NQ^2) prevents wraparound of every tensor coefficient in the extended modulus. This is a conservative sufficient bound, not a selected parameter or a claim that this (P) is optimal. If the implementation uses a different lifting or correction procedure, it must prove an equivalent bound for that procedure.
+
+The auxiliary modulus (P) is not the BFV ciphertext modulus (Q), not the plaintext modulus (t), and not a new security parameter chosen independently: it is an implementation extension used to realize the exact scale-and-round operation. Its factorization into auxiliary RNS limbs and its NTT properties remain open.
+
 This is the standard BFV multiplication structure described by Kim, Polyakov, and Zucca: tensor products are formed without modular reduction and then scaled by \(t/Q\). Their analysis also discusses RNS modulus extension for implementing this step. See [Revisiting Homomorphic Encryption Schemes for Finite Fields](https://opencryptology.org/2021/204/versions/20210510T194705Z.pdf), Section 2.2.2 and the discussion of BFV multiplication.
 
 ## 7. Exact multiplication identity and quotient polynomials
