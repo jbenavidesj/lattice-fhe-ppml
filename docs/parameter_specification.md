@@ -105,7 +105,49 @@ This expression is **not** a general bound for circuits containing arbitrary add
 
 The numerical values of \(B_0\), \(D\), addition fan-in, and total circuit size remain **open**. They must be selected from a defensible target workload rather than chosen to make a desired modulus fit.
 
-## 6. Previously discussed reference points
+## 6. Initial application: homomorphic evaluation of integer polynomials
+
+The first application-level workload is evaluation of a public univariate integer polynomial on a secret integer input:
+
+\[
+f(x)=a_0+a_1x+\cdots+a_dx^d,
+\]
+
+where the coefficients \(a_j\) are public integers and the input \(x\) is encrypted. The intended output is an encryption of the ordinary integer value \(f(x)\), provided all plaintext no-wrap and BFV decryption-correctness conditions hold.
+
+The evaluator can use Horner's rule:
+
+\[
+f(x)=a_0+x(a_1+x(a_2+\cdots+x a_d)).
+\]
+
+For a declared input domain \(|x|\le X\) and coefficient bound \(|a_j|\le A\), define the partial Horner values by
+
+\[
+h_d=a_d,\qquad h_j=xh_{j+1}+a_j.
+\]
+
+A conservative magnitude recurrence is
+
+\[
+Y_d=A,\qquad Y_j\le X Y_{j+1}+A.
+\]
+
+Consequently, the output has the sufficient bound
+
+\[
+|f(x)|\le A\sum_{k=0}^{d}X^k.
+\]
+
+The bound applies to all partial values as well when \(X\ge0\) and \(A\ge0\), because the recurrence is monotone. The plaintext modulus must be selected so that every partial value has a unique centered representation; a sufficient condition is \(2Y_0<t\), where \(Y_0\) is the bound produced by the recurrence. BFV ciphertext noise and decryption correctness require a separate analysis.
+
+In the Horner circuit, multiplication depth is at most \(d\) when each multiplication by the encrypted input is a ciphertext-ciphertext multiplication. Public coefficients are applied as plaintext constants; the precise BFV implementation and its noise effects must be specified. The circuit also contains additions of public constants.
+
+**Important scope distinction:** when the encrypted scalar \(x\) and the coefficients \(a_j\) are embedded as constant polynomials, the computation remains in the constant-coefficient subring. This workload tests scalar integer polynomial evaluation, but it does not exercise general negacyclic polynomial convolution. General ring multiplication must therefore be validated separately with nonconstant polynomial inputs.
+
+The initial workload parameters \(X\), \(A\), and \(d\) remain **open**. They must be selected from a meaningful target computation and then used to derive \(t\), rather than selected retrospectively to fit a preferred modulus.
+
+## 7. Previously discussed reference points
 
 The earlier project discussions included these illustrative points:
 
@@ -116,7 +158,7 @@ The earlier project discussions included these illustrative points:
 
 These are not exact moduli, do not specify prime factors or an RNS basis, and do not establish a security level. They must not be treated as finalized BFV parameters or imported from the separate complementary RNS-BFV paper.
 
-## 7. NTT compatibility conditions
+## 8. NTT compatibility conditions
 
 If an NTT is used for multiplication in \(R_q\), the selected modulus (or each modulus in a future multi-modulus representation) must support a primitive \(2N\)-th root of unity with the required properties. For a prime modulus, a standard sufficient condition is
 
@@ -126,7 +168,7 @@ If an NTT is used for multiplication in \(R_q\), the selected modulus (or each m
 
 The transform convention, root construction, inverse scaling, and modular arithmetic requirements must be specified and tested. A modulus of the form \(q=2^w-\delta\) is not automatically NTT-compatible.
 
-## 8. Relationship to AsymRed
+## 9. Relationship to AsymRed
 
 The current AsymRed scalar routine supports only
 
@@ -148,7 +190,7 @@ and input bound
 
 AsymRed remains a separately verified scalar arithmetic component. It is not yet established that the final BFV ciphertext modulus, or any modulus used by a transform, can or should be represented by one AsymRed modulus. If the design uses several smaller moduli, their suitability must be established individually, including NTT compatibility and the AsymRed input bound at every call site.
 
-## 9. BFV construction details — open decisions
+## 10. BFV construction details — open decisions
 
 The following details are not yet fixed:
 
@@ -165,11 +207,11 @@ The following details are not yet fixed:
 
 A simplified LWE relation such as \(\mathbf c=\mathbf a\mathbf s+\mathbf e\pmod q\) is not, by itself, a complete BFV encryption scheme or FHE construction.
 
-## 10. Decisions required before implementation
+## 11. Decisions required before implementation
 
 The next design review must settle, in order:
 
-1. Intended application-level coefficient range and circuit family/depth.
+1. Intended application-level input range, coefficient range, and polynomial degree.
 2. Exact ring degree \(N\), with rationale.
 3. Plaintext modulus \(t\), sufficient for the proven no-wrap bound.
 4. Exact ciphertext-modulus architecture and values.
@@ -180,11 +222,12 @@ The next design review must settle, in order:
 
 Until these decisions are resolved, the repository should describe AsymRed as a verified scalar arithmetic component under its stated bounds, not as an integrated BFV subsystem.
 
-## 11. Scope guardrails
+## 12. Scope guardrails
 
 - Preserve the doctoral Paper 1 title and lattice-based FHE direction.
 - Primary scheme: BFV; BGV is only a possible later comparison.
 - Represent plaintexts initially as polynomials with signed integer coefficients.
+- Use integer polynomial evaluation as the first application-level workload.
 - Claim exact integer semantics only within a proven no-wrap domain and after BFV decryption correctness is established.
 - Keep the implementation target to software on general-purpose processors.
 - Do not add FPGA, ASIC, or dedicated-hardware work.
