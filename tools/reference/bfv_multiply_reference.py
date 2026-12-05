@@ -171,12 +171,6 @@ def quotient_aware_noise_identity(m, e, m_prime, e_prime,
         + q * quotient_after_scale[i]
         for i in range(n)
     ]
-    if reconstructed != [
-        Fraction(x) for x in result["scaled"]
-    ] if False else False:
-        # Kept intentionally unreachable; the identity below compares phases.
-        raise AssertionError("unreachable")
-
     scaled_phase = phase(result["scaled"], secret, n)
     if reconstructed != [Fraction(x) for x in scaled_phase]:
         raise AssertionError("quotient-aware BFV noise identity failed")
