@@ -45,7 +45,7 @@ class TestBasisMatrix(unittest.TestCase):
         self.assertFalse(reports[1]["pairwise_coprime"])
 
     def test_asymred_is_reported_separately(self):
-        reports = evaluate_basis_matrix(((17, 41),), 4, 100)
+        reports = evaluate_basis_matrix(((17, 41),), 4, 300)
         report = reports[0]
         self.assertTrue(report["arithmetic_ntt_screen_pass"])
         self.assertFalse(report["all_limbs_asymred_form_eligible"])
