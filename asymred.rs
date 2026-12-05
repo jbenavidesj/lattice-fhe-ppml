@@ -33,7 +33,7 @@ pub fn asym_red(z: u128, q: u64, delta: u64, w: u32) -> Option<u64> {
 ///
 /// The result is in [0,q-1] and congruent to z modulo q.
 #[inline]
-pub fn asym_red_unchecked(z: u128, q: u64, delta: u64, w: u32) -> u64 {
+fn asym_red_unchecked(z: u128, q: u64, delta: u64, w: u32) -> u64 {
     let mask_w = (1u128 << w) - 1;
     let z_h = z >> w;
     let z_l = z & mask_w;
@@ -86,6 +86,18 @@ mod tests {
         let q = (1u64 << w) - delta;
         let z = (q as u128 - 1) * (q as u128 - 1);
         assert!(asym_red(z, q, delta, w).is_none());
+    }
+
+    #[test]
+    fn maximum_delta_and_upper_input_boundary() {
+        for w in [54u32, 55u32] {
+            let delta = (1u64 << (w / 2)) - 1;
+            let q = (1u64 << w) - delta;
+            let max_z = (q as u128 - 1) * (q as u128 - 1);
+            let got = asym_red(max_z, q, delta, w).unwrap();
+            assert_eq!(got as u128, max_z % q as u128);
+            assert!(got < q);
+        }
     }
 
     #[test]
