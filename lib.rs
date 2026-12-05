@@ -6,3 +6,4 @@
 pub mod arithmetic_reference;
 pub mod asymred;
 pub mod polynomial;
+pub mod modular_polynomial;
