@@ -60,7 +60,7 @@ a,&0\le a\le\lfloor(Q-1)/2\rfloor,\\
 a-Q,&\lfloor(Q-1)/2\rfloor<a<Q.
 \end{cases}
 \]
-The exact midpoint convention must be implemented consistently, especially when Q is even. For BFV parameter sets, the selected ciphertext modulus and message embedding must make all decoding bounds unambiguous.
+This convention gives the centered interval \([-\lfloor Q/2\rfloor,\lceil Q/2\rceil-1]\); for even Q, the tie Q/2 is represented by -Q/2. The convention must be implemented consistently. For BFV parameter sets, the selected ciphertext modulus and message embedding must make all decoding bounds unambiguous.
 
 An exact reference oracle must:
 - reconstruct the canonical CRT integer without floating-point arithmetic;
@@ -83,7 +83,7 @@ The limb-wise result represents the corresponding operation modulo Q because the
 
 This equivalence validates ring arithmetic only. It does not validate BFV scale-and-round, modulus switching, key switching, or decryption correctness.
 
-## 5. NTT compatibility is a separate constraint
+## 5. NTT compatibility and its interaction with AsymRed
 
 For a conventional negacyclic NTT of length N over a prime limb modulus q_i, a common sufficient condition is
 \[
@@ -93,12 +93,35 @@ so that the field contains a primitive 2N-th root of unity. The implementation m
 
 This condition is not by itself a complete NTT proof, and it is not a requirement that may be assumed for arbitrary composite moduli. If composite limb moduli are considered, the required principal-root conditions must be established explicitly.
 
+A useful necessary compatibility filter can be derived for the already-proved AsymRed special form. Suppose
+\[
+q_i=2^w-\delta,\qquad w\in\{54,55\},
+\]
+and N is a power of two with 2N dividing 2^w. Then
+\[
+2N\mid(q_i-1)
+\iff 2N\mid(2^w-\delta-1)
+\iff \delta\equiv -1\pmod{2N}.
+\]
+Consequently, any limb in this intersection must have
+\[
+\delta=2kN-1
+\]
+for some positive integer k, while also satisfying the AsymRed bound
+\[
+1\le\delta\le 2^{\lfloor w/2\rfloor}-1.
+\]
+This is only an arithmetic filter. It does not prove that q_i is prime, that a primitive root has been found, that the AsymRed call-site input bound holds, or that the limb set meets the required BFV modulus size and security constraints. Each condition must still be checked independently.
+
+If N is not a power of two, or 2N does not divide 2^w, use the general congruence test 2N | (2^w-δ-1); do not apply the simplified delta formula.
+
 The final limb set must simultaneously satisfy:
 - pairwise coprimality;
 - the required CRT product size;
 - the selected negacyclic NTT conditions (if NTT is used);
 - machine-word and multiplication-accumulator safety;
-- the independently derived BFV correctness and security constraints.
+- the independently derived BFV correctness and security constraints;
+- AsymRed's special-form and call-site input-domain conditions, but only for limbs where that optimization is retained.
 
 No limb modulus is selected until these constraints have been checked together.
 
@@ -165,9 +188,9 @@ The exact oracle and optimized path must be independently implemented so that th
 
 ## 9. Immediate next action
 
-The next implementation task is a standalone RNS basis and exact CRT reference specification/test harness. It must use arbitrary-precision arithmetic for Q and reconstruction, and it must not yet implement BFV encryption, approximate base conversion, NTT optimization, or AsymRed integration.
+The next implementation task is to validate the exact CRT oracle, then build a parameterized candidate-limb checker. The checker must not select or freeze N, q_i, Q, or t. It should report, for any explicitly supplied candidate, pairwise coprimality, primality (when prime-field NTT is intended), the exact NTT divisibility condition, AsymRed form/range eligibility, and the remaining call-site proof obligations.
 
-Only after the exact RNS/CRT reference passes should candidate limb moduli be searched and checked jointly for NTT compatibility, AsymRed admissibility, BFV correctness, and security.
+It must not yet implement BFV encryption, approximate base conversion, NTT optimization, or AsymRed integration.
 
 ## 10. Evidence boundary
 
