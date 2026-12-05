@@ -190,6 +190,44 @@ mod tests {
     }
 
     #[test]
+    fn large_basis_matches_independent_crt_golden_vectors() {
+        // Golden vectors generated independently with the Python arbitrary-
+        // precision CRT oracle (tools/reference/rns_crt_oracle.py).
+        // The source product is 155 bits; targets are [127, 131, 137].
+        let source = [
+            2, 3, 5, 7, 11, 13, 17, 19, 23, 29,
+            31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
+            73, 79, 83, 89, 97, 101, 103, 107, 109, 113,
+        ];
+        let target = [127, 131, 137];
+        let cases: [([u64; 30], [u64; 3]); 4] = [
+            (
+                [1,2,4,6,10,12,16,18,22,28,30,36,40,42,46,52,58,60,66,70,72,78,82,88,96,100,102,106,108,112],
+                [126,130,136],
+            ),
+            (
+                [1,0,4,1,9,1,15,4,12,20,2,36,32,3,2,28,24,15,39,28,0,48,61,5,61,0,24,33,47,93],
+                [64,73,0],
+            ),
+            (
+                [1,0,4,4,2,9,0,17,5,3,6,36,36,5,29,39,57,3,46,21,0,75,12,12,65,0,67,86,94,11],
+                [78,16,0],
+            ),
+            (
+                [1,2,1,1,1,12,11,2,7,21,3,34,33,41,2,28,45,48,10,11,42,27,49,67,13,37,52,17,48,24],
+                [102,112,129],
+            ),
+        ];
+
+        for (residues, expected) in cases {
+            let actual = exact_centered_base_extend_multiprecision(
+                &residues, &source, &target
+            ).unwrap();
+            assert_eq!(actual.as_slice(), &expected);
+        }
+    }
+
+    #[test]
     fn target_may_share_factor_with_source() {
         let source = [5, 7];
         let target = [5, 11];
