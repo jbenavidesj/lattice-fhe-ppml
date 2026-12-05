@@ -2,9 +2,9 @@
 
 ## Overview
 
-This repository is dedicated to the doctoral research paper titled **An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures**.
+This repository supports the doctoral research paper titled **An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures**.
 
-The work investigates lattice-based fully homomorphic encryption (FHE), with particular attention to the design and evaluation of a scheme intended for resource-constrained hardware architectures.
+The research concerns lattice-based fully homomorphic encryption (FHE), with an implementation focus on software running on general-purpose processors. The repository does not claim an FPGA, ASIC, or other dedicated-hardware implementation.
 
 **Researcher:** Juan Benavides J.  
 **Research profile:** Independent Researcher — Cryptography & Cybersecurity  
@@ -12,9 +12,9 @@ The work investigates lattice-based fully homomorphic encryption (FHE), with par
 
 ## Research objective
 
-The objective is to develop and evaluate a lattice-based FHE construction while addressing the mathematical conditions required for correctness and the practical constraints that arise in implementation.
+The objective is to develop and evaluate a lattice-based FHE construction while addressing the mathematical conditions required for correctness and the practical constraints that arise in software implementation.
 
-The research will document the construction, its assumptions, parameter selection, correctness analysis, implementation methodology, and experimental evaluation. Any claims about efficiency, hardware suitability, security, or performance must be supported by the completed analysis and reproducible evidence.
+The research will document the construction, its assumptions, parameter selection, correctness analysis, implementation methodology, and experimental evaluation. Claims about efficiency, security, or performance will be made only when supported by analysis and reproducible evidence.
 
 ## Main research topics
 
@@ -22,22 +22,32 @@ The research will document the construction, its assumptions, parameter selectio
 - algebraic structures and parameters used by the selected construction;
 - encryption, homomorphic evaluation, and decryption correctness;
 - noise growth and modulus management;
-- computational and memory costs relevant to constrained architectures;
-- implementation and reproducible experimental evaluation;
+- computational and memory costs on general-purpose processors;
+- software implementation and reproducible experimental evaluation;
 - security assumptions, limitations, and threat considerations.
 
-The final technical scope and methods will be established by the research itself. This overview does not assert a completed scheme, a proven security level, constant-time behavior, or measured performance results.
+The final technical scope and methods will be established by the research itself. This overview does not assert a completed FHE construction, a proven security level, constant-time behavior, or measured performance results.
 
-## Repository status
+## Current repository contents
 
-At present, this repository contains this project overview. Research manuscripts, source code, experimental data, and supporting materials will be added as they become available and are ready for publication or reproducible review.
+- `asymred.rs`: scalar reference implementation of the AsymRed modular-reduction routine, including input validation and Rust unit tests;
+- `docs/asymred_proof.md`: correctness argument and integer-range bounds for the supported input domain.
 
-No implementation, experiment, or benchmark should be considered completed merely because it is listed as a research objective.
+The AsymRed routine is a supporting arithmetic component, not a complete FHE scheme. Its proof covers the stated mathematical input domain; it does not establish constant-time execution, side-channel resistance, FHE security, or performance.
+
+The Rust unit tests are present in the source file, but native Rust test execution has not yet been confirmed for the current revision. An independent Python differential check was performed separately; it is not a substitute for compiling and running the Rust tests.
 
 ## Reproducibility
 
-When implementation and experiments are added, the repository will identify the relevant source revision, parameter sets, build and execution procedures, test results, measurement environment, and known limitations. Measured results will be distinguished from estimates and proposed targets.
+The source file is self-contained and can be tested directly with the Rust compiler from the repository root:
+
+```bash
+rustc --test asymred.rs -O -o asymred_tests
+./asymred_tests
+```
+
+A reproducible report should identify the source revision, parameter sets, compiler version, build and execution commands, test output, measurement environment, and known limitations. Measured results must be distinguished from estimates and proposed targets.
 
 ## License
 
-No license is declared by this README. The applicable licensing terms will be stated explicitly if and when a license is added to the repository.
+No license is declared by this README. The applicable licensing terms will be stated explicitly if and when a license is added.
