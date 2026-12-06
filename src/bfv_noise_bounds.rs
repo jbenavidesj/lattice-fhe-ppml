@@ -83,10 +83,12 @@ pub fn twice_weighted_tensor_rounding_bound(
 ///
 /// The returned value is ceil(E_pre), where
 ///
-/// E_pre <= (t*C + Delta*r*M12 + t*Delta^2*K_num) / Q,
+/// E_pre <= (t^2*C + t*Delta*r*M12 + (2*r*Q-r^2)*K_num) / (Q*t),
 /// C = N*Delta*(M1*E2 + M2*E1) + N*E1*E2,
 /// K_num = N*M1*M2 + M12,
 /// Delta = floor(Q/t), r = Q mod t.
+/// The quotient contribution is reduced modulo Q before bounding:
+/// t^2*Delta^2/Q = Q - 2*r + r^2/Q, so the Q*k term vanishes.
 ///
 /// This combines the scaled phase cross-terms and the exact plaintext
 /// product/floor-scale discrepancy bound. It assumes exact Q/P tensor
@@ -106,7 +108,7 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
     if ring_dimension == 0 {
         return Err(BoundError::ZeroRingDimension);
     }
-    if plaintext_modulus < 2 || ciphertext_modulus < 2 {
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
         return Err(BoundError::InvalidModulus);
     }
 
@@ -137,23 +139,33 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
         .and_then(|v| v.checked_add(product_message_bound))
         .ok_or(BoundError::ArithmeticOverflow)?;
 
-    let scaled_cross_numerator = plaintext_modulus.checked_mul(c)
+    // Common denominator Q*t. Reduce the plaintext quotient term modulo Q:
+    // (t^2*Delta^2/Q - Q)*k = (-2*r + r^2/Q)*k.
+    let scaled_cross_numerator = plaintext_modulus
+        .checked_mul(plaintext_modulus)
+        .and_then(|v| v.checked_mul(c))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let floor_scale_numerator = delta.checked_mul(r)
+    let floor_scale_numerator = plaintext_modulus
+        .checked_mul(delta)
+        .and_then(|v| v.checked_mul(r))
         .and_then(|v| v.checked_mul(product_message_bound))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let quotient_numerator = plaintext_modulus.checked_mul(delta)
-        .and_then(|v| v.checked_mul(delta))
-        .and_then(|v| v.checked_mul(k_num))
+    let quotient_factor = r.checked_mul(ciphertext_modulus)
+        .and_then(|v| v.checked_mul(2))
+        .and_then(|v| r.checked_mul(r).and_then(|r2| v.checked_sub(r2)))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let quotient_numerator = quotient_factor.checked_mul(k_num)
         .ok_or(BoundError::ArithmeticOverflow)?;
 
     let numerator = scaled_cross_numerator
         .checked_add(floor_scale_numerator)
         .and_then(|v| v.checked_add(quotient_numerator))
         .ok_or(BoundError::ArithmeticOverflow)?;
+    let denominator = ciphertext_modulus.checked_mul(plaintext_modulus)
+        .ok_or(BoundError::ArithmeticOverflow)?;
 
-    let quotient = numerator / ciphertext_modulus;
-    let remainder = numerator % ciphertext_modulus;
+    let quotient = numerator / denominator;
+    let remainder = numerator % denominator;
     if remainder == 0 {
         Ok(quotient)
     } else {
@@ -270,14 +282,16 @@ mod tests {
 
     #[test]
     fn multiplication_pre_rounding_bound_matches_exact_rational_ceiling() {
-        // N=2, t=3, Q=35, M1=M2=M12=1, E1=E2=0.
-        // Numerator = Delta*r*M12 + t*Delta^2*(N*M1*M2+M12)
-        //           = 22 + 3*121*3 = 1111; ceil(1111/35)=32.
+        // N=2, t=3, Q=35, Delta=11, r=2, M1=M2=M12=1.
+        // K_num=4. Reduced quotient term numerator:
+        // (2*r*Q-r^2)*K_num = 136*4 = 544.
+        // Floor term numerator t*Delta*r*M12=66; denominator Q*t=105.
+        // ceil((544+66)/105)=6.
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 2, 3, 35, 1, 1, 0, 0, 1,
             ),
-            Ok(32)
+            Ok(6)
         );
     }
 
@@ -285,13 +299,13 @@ mod tests {
     fn multiplication_pre_rounding_bound_includes_phase_cross_terms() {
         // N=1, t=2, Q=8 => Delta=4,r=0.
         // C=4*(2*7+5*3)+1*3*7=137; t*C/Q=34.25.
-        // The plaintext quotient bound is K=(1*2*5+0)/2=5,
-        // contributing t^2*Delta^2*K/Q=40. Total=74.25, ceil=75.
+        // Since r=0, the plaintext quotient contribution is a multiple
+        // of Q and vanishes in the phase modulo Q. ceil(34.25)=35.
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 1, 2, 8, 2, 5, 3, 7, 0,
             ),
-            Ok(75)
+            Ok(35)
         );
     }
 
@@ -300,6 +314,12 @@ mod tests {
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 2, 1, 35, 1, 1, 0, 0, 1,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_multiplication_pre_rounding_error_bound(
+                2, 35, 3, 1, 1, 0, 0, 1,
             ),
             Err(BoundError::InvalidModulus)
         );
