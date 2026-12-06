@@ -16,3 +16,6 @@ pub mod rns_multiprecision_base_extension;
 pub mod rns_negacyclic_tensor;
 #[path = "src/rns_extended_tensor.rs"]
 pub mod rns_extended_tensor;
+
+#[path = "src/bfv_scale_round.rs"]
+pub mod bfv_scale_round;
