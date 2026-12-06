@@ -109,9 +109,9 @@ mod tests {
 
     fn round_scale(x: i128, q: i128, t: i128) -> i128 {
         let numerator = x * t;
-        let magnitude = numerator.abs();
-        let rounded = magnitude / q + if 2 * (magnitude % q) >= q { 1 } else { 0 };
-        if numerator < 0 { -rounded } else { rounded }
+        let floor = numerator.div_euclid(q);
+        let remainder = numerator.rem_euclid(q);
+        floor + if 2 * remainder >= q { 1 } else { 0 }
     }
 
     fn expected_tensor(
