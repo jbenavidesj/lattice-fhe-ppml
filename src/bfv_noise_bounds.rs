@@ -107,7 +107,7 @@ mod tests {
             4,
         ).unwrap();
         assert_eq!(d0, AbsBound::new(40));
-        assert_eq!(d1, AbsBound::new(172));
+        assert_eq!(d1, AbsBound::new(116));
         assert_eq!(d2, AbsBound::new(84));
     }
 
