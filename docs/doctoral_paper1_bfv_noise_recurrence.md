@@ -157,7 +157,7 @@ The reference implementation currently scales each tensor component separately. 
 \[
 \widehat d_j=\operatorname{round}(\alpha d_j)=\alpha d_j+\rho_j,
 \]
-where the rounding rule is specified (the current reference uses nearest rounding with ties away from zero). For exact real rounding,
+where the rounding rule is specified (the current reference uses R(x)=floor(x+1/2), so exact ties are rounded toward positive infinity). For this nearest-integer rule,
 \[
 \|\rho_j\|_\infty\leq\frac12.
 \]
