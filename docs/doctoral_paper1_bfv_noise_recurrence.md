@@ -165,14 +165,37 @@ This statement applies only when the same exact integer coefficient is scaled an
 
 After recombination with the secret, the rounding contribution is
 \[
-\rho_0+\rho_1s+\rho_2s^2.
+e_{\mathrm{round}}=\rho_0+\rho_1s+\rho_2s^2.
 \]
-Using the declared coefficient bounds on \(s\), a conservative bound is
+Assume the same centered integer secret representative is used in the phase analysis and
 \[
-E_{\mathrm{round}}
-\leq\frac12+\frac{N S}{2}+\frac{N^2S^2}{2}.
+\|s\|_\infty\leq S.
 \]
-This follows from the negacyclic product inequality twice. It is a bound on the phase contribution of the three componentwise rounding errors; it is not interchangeable with a single rounding of the already-decrypted phase.
+For negacyclic multiplication,
+\[
+\|fg\|_\infty\leq N\|f\|_\infty\|g\|_\infty,
+\qquad
+\|s^2\|_\infty\leq NS^2.
+\]
+Applying the first inequality to each product gives
+\[
+\|\rho_1s\|_\infty
+\leq N\cdot\frac12\cdot S=\frac{NS}{2},
+\]
+and
+\[
+\|\rho_2s^2\|_\infty
+\leq N\cdot\frac12\cdot(NS^2)=\frac{N^2S^2}{2}.
+\]
+Consequently,
+\[
+\boxed{
+E_{\mathrm{round}}=
+\|e_{\mathrm{round}}\|_\infty
+\leq\frac12+\frac{NS}{2}+\frac{N^2S^2}{2}.
+}
+\]
+This bound is conservative; cancellations may make the actual error smaller. It bounds the integer polynomial before reduction modulo Q. To use it in a decryption proof, the complete phase relation must be represented consistently modulo Q and the final decoding margin must prevent a modular wrap from invalidating the selected centered representative. The bound is not interchangeable with a single rounding of the already-decrypted phase.
 
 ## 7. Combined symbolic multiplication recurrence
 
@@ -202,7 +225,19 @@ The strict correctness margin is
 \[
 \mu=Q/2-(tE_{\mathrm{final}}+Mr)>0.
 \]
-The implementation must verify this strict inequality for every supported circuit and every coefficient bound. Equality is not accepted. This criterion is a sufficient decoding condition under the stated convention; it is not a security estimate.
+For a three-component tensor ciphertext whose only newly introduced error at this stage is componentwise scale-and-round, the rounding term must be included in the complete phase error. In particular, if \(E_{\mathrm{pre}}\) bounds all other phase-error contributions after scaling (including the multiplication cross-terms and \(E_\eta\)), a sufficient ledger is
+\[
+E_{\mathrm{final}}\leq E_{\mathrm{pre}}+
+\frac12+\frac{NS}{2}+\frac{N^2S^2}{2},
+\]
+provided the exact Q/P reconstruction assumptions of Section 9 hold and the same centered secret representative is used throughout. The strict decoding condition then becomes
+\[
+t\left(E_{\mathrm{pre}}+
+\frac12+\frac{NS}{2}+\frac{N^2S^2}{2}\right)+Mr<Q/2.
+\]
+For deeper circuits, propagate the resulting complete error bound through every subsequent operation rather than adding this term only once if further componentwise rounding occurs.
+
+The implementation must verify the strict inequality for every supported circuit and every coefficient bound. Equality is not accepted. This criterion is a sufficient decoding condition under the stated convention; it is not a security estimate.
 
 ## 9. RNS and implementation obligations
 
