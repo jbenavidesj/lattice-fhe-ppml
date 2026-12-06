@@ -174,6 +174,57 @@ mod tests {
         );
     }
 
+    fn reconstruct_small_q(residues: &[Vec<u64>; 3], coefficient: usize) -> Vec<u64> {
+        // Toy Q basis [5, 7], so exhaustive reconstruction over [0, 35) is exact.
+        (0..35u64).map(|candidate| {
+            let matches = residues.iter().zip([5u64, 7u64, 5u64]).take(2)
+                .all(|(limb, modulus)| candidate % modulus == limb[coefficient]);
+            if matches { candidate } else { 0 }
+        }).collect()
+    }
+
+    fn reconstruct_q_component(limbs: &[Vec<u64>]) -> Vec<u64> {
+        (0..limbs[0].len()).map(|i| {
+            (0..35u64).find(|&x| x % 5 == limbs[0][i] && x % 7 == limbs[1][i])
+                .expect("coprime toy Q basis has a unique CRT representative")
+        }).collect()
+    }
+
+    #[test]
+    fn toy_tensor_scale_round_then_decryption_recovers_plaintext_product() {
+        use crate::bfv_decryption_reference::decrypt_three_component;
+
+        // Q=35, t=3, Delta=floor(Q/t)=11, P=221, N=2.
+        // This deliberately simple fixture uses c1=0: it tests composition of
+        // the tensor/scale-round path with the decryption decoder, not general
+        // ciphertext multiplication or a full BFV encryption construction.
+        let cases = [
+            (1i128, 1i128, 1u64),
+            (1i128, -1i128, 2u64), // -1 represents plaintext 2 modulo 3.
+            (-1i128, -1i128, 1u64),
+        ];
+
+        for (left_signed, right_signed, expected_product) in cases {
+            let a0 = [11 * left_signed, 0];
+            let b0 = [11 * right_signed, 0];
+            let zero = [0i128, 0];
+
+            let scaled = exact_qp_tensor_product_and_scale_round(
+                &encode_poly(&a0, &Q), &encode_poly(&zero, &Q),
+                &encode_poly(&b0, &Q), &encode_poly(&zero, &Q),
+                &Q, &P, 3,
+            ).unwrap();
+
+            let c0 = reconstruct_q_component(&scaled.q_basis[0]);
+            let c1 = reconstruct_q_component(&scaled.q_basis[1]);
+            let c2 = reconstruct_q_component(&scaled.q_basis[2]);
+            let decoded = decrypt_three_component(&c0, &c1, &c2, &[0, 0], 35, 3)
+                .unwrap();
+
+            assert_eq!(decoded, vec![expected_product, 0]);
+        }
+    }
+
     #[test]
     fn propagates_invalid_tensor_basis() {
         let q = [5, 7];
