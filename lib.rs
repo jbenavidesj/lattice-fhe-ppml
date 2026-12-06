@@ -19,3 +19,5 @@ pub mod rns_extended_tensor;
 
 #[path = "src/bfv_scale_round.rs"]
 pub mod bfv_scale_round;
+#[path = "src/bfv_tensor_scale_round.rs"]
+pub mod bfv_tensor_scale_round;
