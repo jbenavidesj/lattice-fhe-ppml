@@ -244,6 +244,81 @@ mod tests {
         assert_eq!(decoded, vec![1, 0]);
     }
 
+    fn centered_mod_q(value: i128) -> i128 {
+        let residue = value.rem_euclid(35);
+        if residue > 17 { residue - 35 } else { residue }
+    }
+
+    fn make_toy_ciphertext(
+        message: &[i128],
+        c1: &[i128],
+        secret: &[i128],
+    ) -> (Vec<i128>, Vec<i128>) {
+        let c1s = negacyclic(c1, secret);
+        let c0 = message.iter().zip(c1s)
+            .map(|(&m, product)| centered_mod_q(11 * m - product))
+            .collect();
+        (c0, c1.to_vec())
+    }
+
+    #[test]
+    fn deterministic_differential_tensor_decryption_corpus() {
+        use crate::bfv_decryption_reference::decrypt_three_component;
+
+        // Small exact differential corpus. Each input is constructed so that
+        // c0+c1*s is Delta*m modulo Q, with Delta=floor(35/3)=11.
+        // This exercises nonzero components, several nonzero secrets, signed
+        // message coefficients, and negacyclic wraparound.
+        let secrets: [[i128; 2]; 5] = [
+            [1, 1], [1, -1], [2, 1], [1, 2], [-1, -1],
+        ];
+        let messages: [[i128; 2]; 4] = [
+            [1, 0], [-1, 1], [1, -1], [0, -1],
+        ];
+        let masks: [[i128; 2]; 4] = [
+            [1, 0], [0, 1], [-1, 1], [1, -1],
+        ];
+
+        let mut checked = 0usize;
+        for secret in secrets.iter() {
+            for (i, message_a) in messages.iter().enumerate() {
+                for (j, message_b) in messages.iter().enumerate() {
+                    let (a0, a1) = make_toy_ciphertext(
+                        message_a, &masks[(i + j) % masks.len()], secret,
+                    );
+                    let (b0, b1) = make_toy_ciphertext(
+                        message_b, &masks[(2 * i + j + 1) % masks.len()], secret,
+                    );
+
+                    let scaled = exact_qp_tensor_product_and_scale_round(
+                        &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
+                        &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
+                        &Q, &P, 3,
+                    ).unwrap();
+
+                    let c0 = reconstruct_q_component(&scaled.q_basis[0]);
+                    let c1 = reconstruct_q_component(&scaled.q_basis[1]);
+                    let c2 = reconstruct_q_component(&scaled.q_basis[2]);
+                    let secret_i64: Vec<i64> = secret.iter().map(|&x| x as i64).collect();
+                    let decoded = decrypt_three_component(
+                        &c0, &c1, &c2, &secret_i64, 35, 3,
+                    ).unwrap();
+
+                    let product = negacyclic(message_a, message_b);
+                    let expected: Vec<u64> = product.iter()
+                        .map(|&x| x.rem_euclid(3) as u64).collect();
+                    assert_eq!(
+                        decoded, expected,
+                        "differential mismatch for secret={:?}, m_a={:?}, m_b={:?}",
+                        secret, message_a, message_b,
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 80);
+    }
+
     #[test]
     fn propagates_invalid_tensor_basis() {
         let q = [5, 7];
