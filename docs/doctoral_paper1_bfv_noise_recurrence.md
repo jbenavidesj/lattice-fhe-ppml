@@ -149,7 +149,7 @@ Z_1^{\max}(\Delta M_2+E_2)
 +QZ_1^{\max}Z_2^{\max}
 \right].
 \]
-This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. If those component bounds are unavailable, the lift contribution remains unbounded by the current recurrence.
+This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. A distribution-independent fallback is always available when the implementation uses coefficientwise centered representatives modulo Q: each component coefficient satisfies |c_{j,i}| <= floor(Q/2), so one may set B_{0,i}=B_{1,i}=floor(Q/2) for both inputs. The Rust helper `bfv_phase_lift_error_bound_for_centered_components` applies this fallback directly. It is valid without assuming a particular encryption distribution, but may be very loose. Tighter bounds require the exact encryption equations and sampling supports; the current repository contains reference decryption, tensor, and scale-and-round arithmetic, but no key-generation or encryption-generation implementation from which tighter component bounds could be derived.
 
 If \(\|m_i\|_\infty\leq M_i\) and \(\|e_i\|_\infty\leq E_i\), a conservative coefficient bound for the non-message part before scale is
 \[
