@@ -143,13 +143,18 @@ Since \\(tk=m_1m_2-m_{12}\\), it follows that
 \\|k\\|_\\infty\\leq K:=
 \\frac{NM_1M_2+M_{12}}{t}.
 \\]
-The right-hand side need not be integral; it is an upper bound for the integer quotient coefficients. Consequently,
+The right-hand side need not be integral; it is an upper bound for the integer quotient coefficients. Since \\(Q=t\\Delta+r\\), the quotient coefficient satisfies
+\\[
+\\frac{t^2\\Delta^2}{Q}
+=Q-2r+\\frac{r^2}{Q}.
+\\]
+The integer term \\(Qk\\) vanishes in the phase modulo \\(Q\\). Thus the quotient contribution must be reduced before taking an absolute bound; its residual coefficient is \\(-2r+r^2/Q\\). Consequently,
 \\[
 \\boxed{E_\\eta\\leq
 \\frac{\\Delta r}{Q}M_{12}
-+\\frac{t^2\\Delta^2}{Q}K.}
++\\left(2r-\\frac{r^2}{Q}\\right)K.}
 \\]
-For the full centered plaintext interval, choose \\(M_{12}\\) according to the explicitly declared even/odd-`t` representative convention (for the usual centered interval, \\(M_{12}\\leq\\lfloor t/2\\rfloor\\)). A tighter quotient bound may be substituted only after proof.
+This is a bound on the residual phase representative after removing the exact multiple \\(Qk\\), not a claim that the unreduced rational discrepancy is zero. For the full centered plaintext interval, choose \\(M_{12}\\) according to the explicitly declared even/odd-`t` representative convention (for the usual centered interval, \\(M_{12}\\leq\\lfloor t/2\\rfloor\\)). A tighter quotient bound may be substituted only after proof. In particular, when \\(r=0\\), the entire quotient contribution vanishes modulo \\(Q\\).
 
 ## 6. Componentwise scale-and-round and its error
 
