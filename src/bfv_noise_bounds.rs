@@ -284,12 +284,14 @@ mod tests {
     #[test]
     fn multiplication_pre_rounding_bound_includes_phase_cross_terms() {
         // N=1, t=2, Q=8 => Delta=4,r=0.
-        // C=4*(2*7+5*3)+1*3*7=137; t*C/Q=34.25, ceil=35.
+        // C=4*(2*7+5*3)+1*3*7=137; t*C/Q=34.25.
+        // The plaintext quotient bound is K=(1*2*5+0)/2=5,
+        // contributing t^2*Delta^2*K/Q=40. Total=74.25, ceil=75.
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 1, 2, 8, 2, 5, 3, 7, 0,
             ),
-            Ok(35)
+            Ok(75)
         );
     }
 
