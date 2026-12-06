@@ -101,7 +101,15 @@ the formal unscaled product is
 v_1v_2=\Delta^2m_1m_2+
 \Delta(m_1e_2+m_2e_1)+e_1e_2.
 \]
-This identity is an integer-polynomial identity for the chosen lifts. It does not by itself specify how modular wraparound in each tensor component is prevented; the exact Q/P lift-range conditions and reconstruction contract remain mandatory.
+This identity is an integer-polynomial identity only for the selected integer lifts of the ciphertext components. The input phase contract established earlier is, however, only a congruence modulo Q. In general, for the chosen component lifts one has
+\\[
+x_i:=c_{0,i}+c_{1,i}s=\\Delta m_i+e_i+Qz_i
+\\]
+for an integer polynomial z_i, not necessarily z_i=0. Consequently, the exact integer product x_1x_2 contains the additional terms
+\\[
+Qz_1(\\Delta m_2+e_2)+Qz_2(\\Delta m_1+e_1)+Q^2z_1z_2.
+\\]
+After multiplication by t/Q, these terms are multiples of t as integer polynomials, but they are not automatically zero in the integer phase before the final BFV decoding operation. They cannot simply be discarded from a coefficientwise nearest-rounding margin argument. A complete correctness proof must either establish a lift-compatibility condition that makes the relevant z_i zero for the actual component-product lift, or explicitly track the induced terms through componentwise scale-and-round, reduction modulo Q, and final decoding modulo t. The current recurrence does not yet do this. The exact Q/P coefficient reconstruction conditions alone do not establish z_i=0.
 
 If \(\|m_i\|_\infty\leq M_i\) and \(\|e_i\|_\infty\leq E_i\), a conservative coefficient bound for the non-message part before scale is
 \[
@@ -204,7 +212,7 @@ This bound is conservative; cancellations may make the actual error smaller. It 
 
 ## 7. Combined symbolic multiplication recurrence
 
-Assuming the exact Q/P tensor reconstruction returns the intended centered integer tensor coefficients, and assuming no additional approximate base-extension error, the scaled phase error relative to \(\Delta m_{12}\) is bounded by
+The expression below is only a conditional algebraic ledger for the formal product of the selected phase lifts. It is not yet a correctness bound for the implemented ciphertext multiplication: the modular phase-lift terms z_i identified in Section 4 have not been propagated through componentwise scale-and-round and final decoding. Even if exact Q/P tensor reconstruction returns the intended centered integer tensor coefficients and no approximate base-extension error is present, those facts do not imply z_i=0. The displayed recurrence becomes applicable to the implementation only after a lift-compatibility proof or a rigorous bound for all induced lift terms has been supplied. Under that additional, currently unproved condition, the scaled phase error relative to \(\Delta m_{12}\) is bounded by
 \[
 E_{\mathrm{mul}}
 \leq \frac{t}{Q}
@@ -260,6 +268,6 @@ The current Q/P toy reference and componentwise scale-and-round tests validate o
 
 This recurrence does not yet include key-switching/relinearization error, deferred-relinearization schedules, bootstrapping, a concrete encryption distribution, an RLWE security estimate, or a final parameter set. Those remain separate obligations.
 
-Before writing a Rust recurrence module, review and freeze the exact plaintext representative/tie convention and define a computable bound for the quotient polynomial \(k\) over the supported message domain. Then implement the symbolic ledger with checked arithmetic and tests against a direct arbitrary-precision oracle.
+Before using the Rust margin helper as a BFV correctness criterion, derive and freeze the integer-lift relation for each input phase and propagate the resulting z_i terms through the exact componentwise scale-and-round and final decryption map. In parallel, freeze the exact plaintext representative/tie convention and define a computable bound for the quotient polynomial k over the supported message domain. The existing Rust helper validates only the arithmetic composition of supplied abstract bounds; it must not be presented as an end-to-end BFV correctness check until the lift-wrap obligation is resolved.
 
 No speedup, constant-time, side-channel-resistance, or cryptographic-security claim follows from this specification.
