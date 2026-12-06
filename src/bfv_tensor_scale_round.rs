@@ -217,6 +217,34 @@ mod tests {
     }
 
     #[test]
+    fn toy_tensor_scale_round_decrypts_with_nonzero_components_and_secret() {
+        use crate::bfv_decryption_reference::decrypt_three_component;
+
+        // Q=35, t=3, Delta=11, P=221, N=2.
+        // Both inputs have nonzero c1 and share nonzero secret s=1+X.
+        // c0+c1*s = [11, 0], representing Delta times plaintext 1.
+        let a0 = [10i128, -1];
+        let a1 = [1i128, 0];
+        let b0 = [10i128, -1];
+        let b1 = [1i128, 0];
+        let secret = [1i64, 1i64];
+
+        let scaled = exact_qp_tensor_product_and_scale_round(
+            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
+            &Q, &P, 3,
+        ).unwrap();
+
+        let c0 = reconstruct_q_component(&scaled.q_basis[0]);
+        let c1 = reconstruct_q_component(&scaled.q_basis[1]);
+        let c2 = reconstruct_q_component(&scaled.q_basis[2]);
+        let decoded = decrypt_three_component(&c0, &c1, &c2, &secret, 35, 3)
+            .unwrap();
+
+        assert_eq!(decoded, vec![1, 0]);
+    }
+
+    #[test]
     fn propagates_invalid_tensor_basis() {
         let q = [5, 7];
         let p = [13, 5];
