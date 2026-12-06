@@ -174,15 +174,6 @@ mod tests {
         );
     }
 
-    fn reconstruct_small_q(residues: &[Vec<u64>; 3], coefficient: usize) -> Vec<u64> {
-        // Toy Q basis [5, 7], so exhaustive reconstruction over [0, 35) is exact.
-        (0..35u64).map(|candidate| {
-            let matches = residues.iter().zip([5u64, 7u64, 5u64]).take(2)
-                .all(|(limb, modulus)| candidate % modulus == limb[coefficient]);
-            if matches { candidate } else { 0 }
-        }).collect()
-    }
-
     fn reconstruct_q_component(limbs: &[Vec<u64>]) -> Vec<u64> {
         (0..limbs[0].len()).map(|i| {
             (0..35u64).find(|&x| x % 5 == limbs[0][i] && x % 7 == limbs[1][i])
