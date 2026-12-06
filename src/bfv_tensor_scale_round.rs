@@ -320,6 +320,45 @@ mod tests {
     }
 
     #[test]
+    fn records_nonzero_lift_quotient_counterexample_to_naive_product_claim() {
+        use crate::bfv_decryption_reference::decrypt_three_component;
+
+        // Exact counterexample: Q=35, P=221, t=3, N=2, Delta=11, s=-3.
+        // Both input phases are congruent to Delta*(-1) modulo Q with zero
+        // phase error, but their integer lift quotients are z_a=0 and z_b=-1.
+        // Componentwise scale-and-round then decrypts to 0, not 1.
+        let a0 = [-17i128, 0];
+        let a1 = [-2i128, 0];
+        let b0 = [-1i128, 0];
+        let b1 = [15i128, 0];
+        let secret = [-3i64, 0];
+
+        assert_eq!(a0[0] + a1[0] * secret[0] as i128, -11);
+        assert_eq!(b0[0] + b1[0] * secret[0] as i128, -46);
+        assert_eq!((-11i128).rem_euclid(35), (-46i128).rem_euclid(35));
+
+        let scaled = exact_qp_tensor_product_and_scale_round(
+            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
+            &Q, &P, 3,
+        ).unwrap();
+
+        let c0 = reconstruct_q_component(&scaled.q_basis[0]);
+        let c1 = reconstruct_q_component(&scaled.q_basis[1]);
+        let c2 = reconstruct_q_component(&scaled.q_basis[2]);
+
+        assert_eq!(c0, vec![1, 0]);
+        assert_eq!(c1, vec![13, 0]); // -22 mod 35
+        assert_eq!(c2, vec![32, 0]); // -3 mod 35
+
+        let decoded = decrypt_three_component(
+            &c0, &c1, &c2, &secret, 35, 3,
+        ).unwrap();
+        assert_eq!(decoded, vec![0, 0]);
+        assert_ne!(decoded, vec![1, 0]); // Expected (-1)*(-1) mod 3.
+    }
+
+    #[test]
     fn propagates_invalid_tensor_basis() {
         let q = [5, 7];
         let p = [13, 5];
