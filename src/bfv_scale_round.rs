@@ -1,0 +1,335 @@
+//! Exact BFV coefficient scale-and-round reference for doctoral Paper 1.
+//!
+//! Reconstructs each centered integer tensor coefficient from its QP residues,
+//! computes round(t*d/Q) with integer arithmetic (ties away from zero), and
+//! returns residues in Q. This is a correctness oracle, not an optimized RNS
+//! implementation or a complete BFV multiplication pipeline.
+
+use crate::big_uint32::BigUint32;
+use core::cmp::Ordering;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BfvScaleRoundError {
+    EmptyBasis,
+    InvalidModulus,
+    SourceModulusTooLarge,
+    NonCoprimeCombinedBasis,
+    LimbCountMismatch,
+    PolynomialDimensionMismatch,
+    NonCanonicalResidue,
+    InvalidPlaintextModulus,
+    DimensionOverflow,
+    InsufficientTensorLiftRange,
+    InsufficientScaleRange,
+    CoefficientOutsideTensorBound,
+    ScaleResultOutsideCenteredP,
+}
+
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn validate_basis(q: &[u64], p: &[u64]) -> Result<(), BfvScaleRoundError> {
+    if q.is_empty() || p.is_empty() {
+        return Err(BfvScaleRoundError::EmptyBasis);
+    }
+    if q.iter().chain(p).any(|&m| m < 2) {
+        return Err(BfvScaleRoundError::InvalidModulus);
+    }
+    // Match the documented i128 extended-Euclid safety restriction.
+    if q.iter().chain(p).any(|&m| m > i64::MAX as u64) {
+        return Err(BfvScaleRoundError::SourceModulusTooLarge);
+    }
+    let all: Vec<u64> = q.iter().chain(p).copied().collect();
+    for i in 0..all.len() {
+        for j in (i + 1)..all.len() {
+            if gcd(all[i], all[j]) != 1 {
+                return Err(BfvScaleRoundError::NonCoprimeCombinedBasis);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn inverse_mod(a: u64, modulus: u64) -> Option<u64> {
+    let (mut old_r, mut r) = (a as i128, modulus as i128);
+    let (mut old_s, mut s) = (1i128, 0i128);
+    while r != 0 {
+        let quotient = old_r / r;
+        (old_r, r) = (r, old_r - quotient * r);
+        (old_s, s) = (s, old_s - quotient * s);
+    }
+    if old_r != 1 {
+        return None;
+    }
+    Some(old_s.rem_euclid(modulus as i128) as u64)
+}
+
+fn mul_mod(a: u64, b: u64, modulus: u64) -> u64 {
+    ((a as u128 * b as u128) % modulus as u128) as u64
+}
+
+fn sub_mod(a: u64, b: u64, modulus: u64) -> u64 {
+    ((a as u128 + modulus as u128 - b as u128) % modulus as u128) as u64
+}
+
+/// Garner-reconstruct the centered representative from a pairwise-coprime
+/// combined basis. Returns (is_negative, absolute_magnitude).
+fn reconstruct_centered(
+    residues: &[u64],
+    moduli: &[u64],
+) -> Result<(bool, BigUint32), BfvScaleRoundError> {
+    if residues.len() != moduli.len() {
+        return Err(BfvScaleRoundError::LimbCountMismatch);
+    }
+    let mut canonical = BigUint32::zero();
+    let mut product = BigUint32::from_u64(1);
+
+    for (&residue, &modulus) in residues.iter().zip(moduli) {
+        if residue >= modulus {
+            return Err(BfvScaleRoundError::NonCanonicalResidue);
+        }
+        let x_mod = canonical.rem_u64(modulus).expect("positive modulus");
+        let product_mod = product.rem_u64(modulus).expect("positive modulus");
+        let inverse = inverse_mod(product_mod, modulus)
+            .ok_or(BfvScaleRoundError::NonCoprimeCombinedBasis)?;
+        let digit = mul_mod(sub_mod(residue, x_mod, modulus), inverse, modulus);
+        let mut term = product.clone();
+        term.mul_u64_assign(digit);
+        canonical.add_assign(&term);
+        product.mul_u64_assign(modulus);
+    }
+
+    // Center in [-floor(M/2), ceil(M/2)-1]. For even M, M/2 maps to -M/2.
+    let mut threshold = product.clone();
+    threshold.sub_assign(&BigUint32::from_u64(1)).expect("positive product");
+    threshold.div2_assign();
+    if canonical.cmp_mag(&threshold) == Ordering::Greater {
+        let mut magnitude = product;
+        magnitude.sub_assign(&canonical).expect("canonical value is below product");
+        Ok((true, magnitude))
+    } else {
+        Ok((false, canonical))
+    }
+}
+
+fn encode_signed_magnitude(negative: bool, magnitude: &BigUint32, modulus: u64) -> u64 {
+    let residue = magnitude.rem_u64(modulus).expect("positive modulus");
+    if negative && residue != 0 { modulus - residue } else { residue }
+}
+
+/// Apply exact BFV coefficient scale-and-round to one tensor component.
+///
+/// Each input is limb-major: [basis_limb][coefficient]. Q and P arrays must
+/// contain residues of the same unreduced integer tensor coefficients.
+/// The caller must supply a tensor formed from centered Q-basis ciphertext
+/// components. The function verifies the sufficient range conditions
+/// P > N*Q and P > t*N*Q + 1, verifies |d| <= N*Q^2/2, reconstructs d
+/// exactly from QP, rounds t*d/Q to nearest (ties away from zero), and
+/// returns the result modulo each Q limb.
+///
+/// This is a deliberately slow arbitrary-precision reference, not the
+/// production RNS scale-and-round algorithm.
+pub fn exact_bfv_scale_round_component(
+    q_component: &[Vec<u64>],
+    p_component: &[Vec<u64>],
+    q_moduli: &[u64],
+    p_moduli: &[u64],
+    plaintext_modulus: u64,
+    ring_dimension: usize,
+) -> Result<Vec<Vec<u64>>, BfvScaleRoundError> {
+    validate_basis(q_moduli, p_moduli)?;
+    if plaintext_modulus < 2 {
+        return Err(BfvScaleRoundError::InvalidPlaintextModulus);
+    }
+    if q_component.len() != q_moduli.len() || p_component.len() != p_moduli.len() {
+        return Err(BfvScaleRoundError::LimbCountMismatch);
+    }
+    if ring_dimension == 0 {
+        return Err(BfvScaleRoundError::PolynomialDimensionMismatch);
+    }
+    let n = u64::try_from(ring_dimension).map_err(|_| BfvScaleRoundError::DimensionOverflow)?;
+    for limb in q_component.iter().chain(p_component.iter()) {
+        if limb.len() != ring_dimension {
+            return Err(BfvScaleRoundError::PolynomialDimensionMismatch);
+        }
+    }
+
+    let q_product = BigUint32::product_u64(q_moduli).expect("validated positive Q moduli");
+    let p_product = BigUint32::product_u64(p_moduli).expect("validated positive P moduli");
+
+    let mut n_q = q_product.clone();
+    n_q.mul_u64_assign(n);
+    if p_product.cmp_mag(&n_q) != Ordering::Greater {
+        return Err(BfvScaleRoundError::InsufficientTensorLiftRange);
+    }
+
+    let scale_factor = plaintext_modulus.checked_mul(n)
+        .ok_or(BfvScaleRoundError::DimensionOverflow)?;
+    let mut required_p = q_product.clone();
+    required_p.mul_u64_assign(scale_factor);
+    required_p.add_assign(&BigUint32::from_u64(1));
+    if p_product.cmp_mag(&required_p) != Ordering::Greater {
+        return Err(BfvScaleRoundError::InsufficientScaleRange);
+    }
+
+    // Conservative universal coefficient bound for d0, d1 and d2.
+    let mut tensor_bound = q_product.mul(&q_product);
+    tensor_bound.mul_u64_assign(n);
+    tensor_bound.div2_assign();
+
+    let mut combined_moduli = Vec::with_capacity(q_moduli.len() + p_moduli.len());
+    combined_moduli.extend_from_slice(q_moduli);
+    combined_moduli.extend_from_slice(p_moduli);
+
+    let mut output = vec![vec![0u64; ring_dimension]; q_moduli.len()];
+    for coefficient_index in 0..ring_dimension {
+        let mut residues = Vec::with_capacity(combined_moduli.len());
+        residues.extend(q_component.iter().map(|limb| limb[coefficient_index]));
+        residues.extend(p_component.iter().map(|limb| limb[coefficient_index]));
+
+        let (negative, magnitude) = reconstruct_centered(&residues, &combined_moduli)?;
+        if magnitude.cmp_mag(&tensor_bound) == Ordering::Greater {
+            return Err(BfvScaleRoundError::CoefficientOutsideTensorBound);
+        }
+
+        let mut numerator = magnitude.clone();
+        numerator.mul_u64_assign(plaintext_modulus);
+        let (mut quotient, remainder) = numerator.div_rem(&q_product)
+            .expect("Q is positive");
+
+        // Round |t*d|/Q to nearest; exact ties are rounded away from zero.
+        let mut twice_remainder = remainder;
+        twice_remainder.mul_u64_assign(2);
+        if twice_remainder.cmp_mag(&q_product) != Ordering::Less {
+            quotient.add_assign(&BigUint32::from_u64(1));
+        }
+
+        // Ensure the signed rounded result has a unique centered P lift.
+        let mut twice_quotient = quotient.clone();
+        twice_quotient.mul_u64_assign(2);
+        if twice_quotient.cmp_mag(&p_product) != Ordering::Less {
+            return Err(BfvScaleRoundError::ScaleResultOutsideCenteredP);
+        }
+
+        for (limb_index, &modulus) in q_moduli.iter().enumerate() {
+            output[limb_index][coefficient_index] =
+                encode_signed_magnitude(negative, &quotient, modulus);
+        }
+    }
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{exact_bfv_scale_round_component, BfvScaleRoundError};
+
+    fn encode(values: &[i128], basis: &[u64]) -> Vec<Vec<u64>> {
+        basis.iter().map(|&m| {
+            values.iter().map(|&x| x.rem_euclid(m as i128) as u64).collect()
+        }).collect()
+    }
+
+    fn expected(values: &[i128], q: u64, t: u64) -> Vec<i128> {
+        values.iter().map(|&x| {
+            let numerator = x * t as i128;
+            let negative = numerator < 0;
+            let magnitude = numerator.abs();
+            let quotient = magnitude / q as i128;
+            let remainder = magnitude % q as i128;
+            let rounded = quotient + if 2 * remainder >= q as i128 { 1 } else { 0 };
+            if negative { -rounded } else { rounded }
+        }).collect()
+    }
+
+    fn assert_q_residues(actual: &[Vec<u64>], values: &[i128], q: &[u64], t: u64) {
+        let q_product: u64 = q.iter().product();
+        let want = expected(values, q_product, t);
+        for (limb_index, &modulus) in q.iter().enumerate() {
+            let residues: Vec<u64> = want.iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            assert_eq!(actual[limb_index], residues);
+        }
+    }
+
+    #[test]
+    fn exact_scale_round_matches_signed_integer_oracle() {
+        let q = [5, 7];
+        let p = [13, 17];
+        let d = [-122, -35];
+        let got = exact_bfv_scale_round_component(
+            &encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2
+        ).unwrap();
+        assert_q_residues(&got, &d, &q, 3);
+    }
+
+    #[test]
+    fn positive_and_negative_halfway_values_round_away_from_zero() {
+        let q = [2, 7];
+        let p = [3, 5, 11, 13];
+        let d = [-3, -1, 1, 3];
+        let got = exact_bfv_scale_round_component(
+            &encode(&d, &q), &encode(&d, &p), &q, &p, 7, 4
+        ).unwrap();
+        assert_q_residues(&got, &d, &q, 7);
+    }
+
+    #[test]
+    fn rejects_insufficient_scale_range() {
+        let q = [5, 7];
+        let p = [13, 17];
+        let d = [1, 0];
+        assert_eq!(
+            exact_bfv_scale_round_component(
+                &encode(&d, &q), &encode(&d, &p), &q, &p, 4, 2
+            ),
+            Err(BfvScaleRoundError::InsufficientScaleRange)
+        );
+    }
+
+    #[test]
+    fn rejects_noncanonical_residue() {
+        let q = [5, 7];
+        let p = [13, 17];
+        let d = [1, 0];
+        let mut q_residues = encode(&d, &q);
+        q_residues[0][0] = 5;
+        assert_eq!(
+            exact_bfv_scale_round_component(
+                &q_residues, &encode(&d, &p), &q, &p, 3, 2
+            ),
+            Err(BfvScaleRoundError::NonCanonicalResidue)
+        );
+    }
+
+    #[test]
+    fn rejects_coefficient_outside_tensor_bound() {
+        let q = [5, 7];
+        let p = [13, 17];
+        let d = [1300, 0];
+        assert_eq!(
+            exact_bfv_scale_round_component(
+                &encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2
+            ),
+            Err(BfvScaleRoundError::CoefficientOutsideTensorBound)
+        );
+    }
+
+    #[test]
+    fn rejects_non_coprime_combined_basis() {
+        let q = [5, 7];
+        let p = [13, 5];
+        let d = [1, 0];
+        assert_eq!(
+            exact_bfv_scale_round_component(
+                &encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2
+            ),
+            Err(BfvScaleRoundError::NonCoprimeCombinedBasis)
+        );
+    }
+}
