@@ -256,6 +256,40 @@ pub fn bfv_phase_lift_error_bound(
         .ok_or(BoundError::ArithmeticOverflow)
 }
 
+/// Derives the phase-lift bound using only the universal centered-residue
+/// bound for ciphertext components: |c_{j,k}| <= floor(Q/2).
+///
+/// This fallback does not require a particular encryption distribution. It is
+/// valid when every component coefficient is first represented by its centered
+/// representative modulo Q. It is usually looser than bounds derived from a
+/// concrete encryption and sampling specification.
+pub fn bfv_phase_lift_error_bound_for_centered_components(
+    ring_dimension: usize,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    secret_coefficient_bound: u128,
+    message_bound_1: u128,
+    phase_error_bound_1: u128,
+    message_bound_2: u128,
+    phase_error_bound_2: u128,
+) -> Result<u128, BoundError> {
+    let component_bound = ciphertext_modulus / 2;
+    bfv_phase_lift_error_bound(
+        ring_dimension,
+        plaintext_modulus,
+        ciphertext_modulus,
+        secret_coefficient_bound,
+        component_bound,
+        component_bound,
+        message_bound_1,
+        phase_error_bound_1,
+        component_bound,
+        component_bound,
+        message_bound_2,
+        phase_error_bound_2,
+    )
+}
+
 /// Checks the strict BFV decoding margin without floating-point arithmetic.
 ///
 /// Inputs are integer upper bounds with the convention:
@@ -489,6 +523,21 @@ mod tests {
             ),
             Ok(618)
         );
+    }
+
+    #[test]
+    fn centered_component_fallback_matches_explicit_half_modulus_bounds() {
+        let automatic =
+            super::bfv_phase_lift_error_bound_for_centered_components(
+                2, 3, 35, 3, 1, 0, 1, 0,
+            );
+        let explicit = super::bfv_phase_lift_error_bound(
+            2, 3, 35, 3,
+            17, 17, 1, 0,
+            17, 17, 1, 0,
+        );
+        assert_eq!(automatic, explicit);
+        assert_eq!(automatic, Ok(2286));
     }
 
     #[test]
