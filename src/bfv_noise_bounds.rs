@@ -283,15 +283,16 @@ mod tests {
     #[test]
     fn multiplication_pre_rounding_bound_matches_exact_rational_ceiling() {
         // N=2, t=3, Q=35, Delta=11, r=2, M1=M2=M12=1.
-        // K_num=4. Reduced quotient term numerator:
-        // (2*r*Q-r^2)*K_num = 136*4 = 544.
+        // K_num=N*M1*M2+M12=2*1*1+1=3.
+        // Reduced quotient term numerator:
+        // (2*r*Q-r^2)*K_num = 136*3 = 408.
         // Floor term numerator t*Delta*r*M12=66; denominator Q*t=105.
-        // ceil((544+66)/105)=6.
+        // ceil((408+66)/105)=5.
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 2, 3, 35, 1, 1, 0, 0, 1,
             ),
-            Ok(6)
+            Ok(5)
         );
     }
 
