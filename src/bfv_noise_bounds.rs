@@ -380,6 +380,76 @@ pub fn bfv_multiplication_decoding_margin_holds(
     )
 }
 
+/// Auditable result of a multiplication decoding-margin evaluation using
+/// universal centered ciphertext-component bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CenteredComponentMarginReport {
+    pub pre_rounding_error_bound: u128,
+    pub phase_lift_error_bound: u128,
+    pub combined_pre_rounding_error_bound: u128,
+    /// Left-hand side of the strict doubled inequality.
+    pub doubled_margin_lhs: u128,
+    /// Right-hand side of the strict doubled inequality (Q).
+    pub doubled_margin_rhs: u128,
+    pub holds: bool,
+}
+
+/// Evaluates the multiplication decoding margin after including the phase-lift
+/// term derived from the universal centered-residue component bound.
+///
+/// This is intentionally conservative and distribution-independent. It
+/// assumes exact Q/P reconstruction, exact componentwise scale-and-round,
+/// centered component representatives modulo Q, and the symbolic message and
+/// phase-error bounds supplied by the caller. A positive result is sufficient
+/// only under those assumptions; it is not a scheme or security proof.
+pub fn bfv_multiplication_margin_with_centered_components(
+    ring_dimension: usize,
+    secret_coefficient_bound: u128,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    message_bound_1: u128,
+    message_bound_2: u128,
+    phase_error_bound_1: u128,
+    phase_error_bound_2: u128,
+    product_message_bound: u128,
+) -> Result<CenteredComponentMarginReport, BoundError> {
+    let pre_rounding = bfv_multiplication_pre_rounding_error_bound(
+        ring_dimension, plaintext_modulus, ciphertext_modulus,
+        message_bound_1, message_bound_2,
+        phase_error_bound_1, phase_error_bound_2, product_message_bound,
+    )?;
+    let phase_lift = bfv_phase_lift_error_bound_for_centered_components(
+        ring_dimension, plaintext_modulus, ciphertext_modulus,
+        secret_coefficient_bound, message_bound_1, phase_error_bound_1,
+        message_bound_2, phase_error_bound_2,
+    )?;
+    let combined = pre_rounding.checked_add(phase_lift)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let twice_rounding = twice_weighted_tensor_rounding_bound(
+        ring_dimension, secret_coefficient_bound,
+    )?;
+    let twice_pre = combined.checked_mul(2)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_error = plaintext_modulus.checked_mul(
+        twice_pre.checked_add(twice_rounding)
+            .ok_or(BoundError::ArithmeticOverflow)?
+    ).ok_or(BoundError::ArithmeticOverflow)?;
+    let remainder = ciphertext_modulus % plaintext_modulus;
+    let message_remainder = product_message_bound.checked_mul(remainder)
+        .and_then(|v| v.checked_mul(2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let lhs = scaled_error.checked_add(message_remainder)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    Ok(CenteredComponentMarginReport {
+        pre_rounding_error_bound: pre_rounding,
+        phase_lift_error_bound: phase_lift,
+        combined_pre_rounding_error_bound: combined,
+        doubled_margin_lhs: lhs,
+        doubled_margin_rhs: ciphertext_modulus,
+        holds: lhs < ciphertext_modulus,
+    })
+}
+
 /// Conservative coefficientwise bounds for the three raw tensor components
 /// of two two-component ciphertexts. This bounds polynomial products before
 /// BFV scale-and-round; it is not yet a decryption-noise recurrence.
@@ -618,6 +688,30 @@ mod tests {
             ),
             Err(BoundError::ArithmeticOverflow)
         );
+    }
+
+    #[test]
+    fn centered_component_margin_report_includes_phase_lift() {
+        let report = super::bfv_multiplication_margin_with_centered_components(
+            2, 3, 3, 35, 1, 1, 0, 0, 1,
+        ).unwrap();
+        assert_eq!(report.pre_rounding_error_bound, 5);
+        assert_eq!(report.phase_lift_error_bound, 2286);
+        assert_eq!(report.combined_pre_rounding_error_bound, 2291);
+        assert_eq!(report.doubled_margin_rhs, 35);
+        assert!(!report.holds);
+        assert!(report.doubled_margin_lhs >= report.doubled_margin_rhs);
+    }
+
+    #[test]
+    fn centered_component_margin_report_accepts_a_zero_secret_toy_case() {
+        let report = super::bfv_multiplication_margin_with_centered_components(
+            1, 0, 2, 1000, 0, 0, 0, 0, 0,
+        ).unwrap();
+        assert_eq!(report.phase_lift_error_bound, 0);
+        assert!(report.holds);
+        assert_eq!(report.doubled_margin_lhs, 2);
+        assert_eq!(report.doubled_margin_rhs, 1000);
     }
 
     #[test]
