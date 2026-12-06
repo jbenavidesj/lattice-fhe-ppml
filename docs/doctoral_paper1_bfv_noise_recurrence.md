@@ -292,6 +292,12 @@ For deeper circuits, propagate the resulting complete error bound through every 
 
 The implementation must verify the strict inequality for every supported circuit and every coefficient bound. Equality is not accepted. This criterion is a sufficient decoding condition under the stated convention; it is not a security estimate.
 
+### Executable conservative margin evaluation
+
+The Rust helper `bfv_multiplication_margin_with_centered_components` composes the pre-rounding multiplication bound with the distribution-independent centered-component phase-lift bound, then adds the doubled componentwise-rounding bound and checks the strict decoding inequality using integer arithmetic. Its report exposes the separate pre-rounding, phase-lift, combined, and doubled-margin values so that a rejected margin can be audited.
+
+Because the universal component bound permits every centered residue modulo Q, the resulting phase-lift term can dominate the margin. A failed check means only that this conservative sufficient bound does not certify the supplied symbolic instance; it does not prove that a concrete encryption instance necessarily decrypts incorrectly. Conversely, a passing result is conditional on all hypotheses in this document, especially exact component reconstruction and valid message/error bounds. The helper does not replace the missing encryption-generation specification or establish security.
+
 ## 9. RNS and implementation obligations
 
 The symbolic recurrence assumes exact integer semantics. The implementation must separately establish:
