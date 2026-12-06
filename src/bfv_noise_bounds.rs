@@ -173,6 +173,89 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
     }
 }
 
+/// Derives a conservative coefficientwise bound for the additional phase
+/// contribution caused by nonzero integer lift quotients in the input phases.
+///
+/// For each input i, if
+/// x_i = c0_i + c1_i*s = Delta*m_i + e_i + Q*z_i,
+/// then
+/// ||z_i||_infinity <= floor((B0_i + N*B1_i*S + Delta*M_i + E_i)/Q).
+///
+/// The returned bound is
+/// E_lift <= t*N*(Z1*(Delta*M2+E2)
+///                    + Z2*(Delta*M1+E1)
+///                    + Q*Z1*Z2).
+///
+/// B0_i and B1_i bound centered coefficients of the two ciphertext components;
+/// M_i and E_i bound the corresponding message and input phase error;
+/// S bounds centered secret coefficients. All inputs are nonnegative integers.
+/// This is a bound on the lift term only, not a complete BFV correctness proof.
+pub fn bfv_phase_lift_error_bound(
+    ring_dimension: usize,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    secret_coefficient_bound: u128,
+    component0_bound_1: u128,
+    component1_bound_1: u128,
+    message_bound_1: u128,
+    phase_error_bound_1: u128,
+    component0_bound_2: u128,
+    component1_bound_2: u128,
+    message_bound_2: u128,
+    phase_error_bound_2: u128,
+) -> Result<u128, BoundError> {
+    if ring_dimension == 0 {
+        return Err(BoundError::ZeroRingDimension);
+    }
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let n = u128::try_from(ring_dimension)
+        .map_err(|_| BoundError::DimensionOverflow)?;
+    let delta = ciphertext_modulus / plaintext_modulus;
+
+    let lift_numerator_1 = component1_bound_1
+        .checked_mul(n)
+        .and_then(|v| v.checked_mul(secret_coefficient_bound))
+        .and_then(|v| v.checked_add(component0_bound_1))
+        .and_then(|v| delta.checked_mul(message_bound_1).and_then(|m| v.checked_add(m)))
+        .and_then(|v| v.checked_add(phase_error_bound_1))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let lift_numerator_2 = component1_bound_2
+        .checked_mul(n)
+        .and_then(|v| v.checked_mul(secret_coefficient_bound))
+        .and_then(|v| v.checked_add(component0_bound_2))
+        .and_then(|v| delta.checked_mul(message_bound_2).and_then(|m| v.checked_add(m)))
+        .and_then(|v| v.checked_add(phase_error_bound_2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let z1 = lift_numerator_1 / ciphertext_modulus;
+    let z2 = lift_numerator_2 / ciphertext_modulus;
+
+    let scaled_message_error_1 = delta.checked_mul(message_bound_1)
+        .and_then(|v| v.checked_add(phase_error_bound_1))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_message_error_2 = delta.checked_mul(message_bound_2)
+        .and_then(|v| v.checked_add(phase_error_bound_2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let term_1 = z1.checked_mul(scaled_message_error_2)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let term_2 = z2.checked_mul(scaled_message_error_1)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let term_3 = ciphertext_modulus.checked_mul(z1)
+        .and_then(|v| v.checked_mul(z2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let sum = term_1.checked_add(term_2)
+        .and_then(|v| v.checked_add(term_3))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    plaintext_modulus.checked_mul(n)
+        .and_then(|v| v.checked_mul(sum))
+        .ok_or(BoundError::ArithmeticOverflow)
+}
+
 /// Checks the strict BFV decoding margin without floating-point arithmetic.
 ///
 /// Inputs are integer upper bounds with the convention:
@@ -374,6 +457,69 @@ mod tests {
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 2, 3, 35, u128::MAX, 1, 1, 1, 1,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn phase_lift_bound_is_zero_when_both_lift_quotients_are_zero() {
+        // N=2,t=3,Q=35,Delta=11,S=1. Both lift numerators are < Q.
+        assert_eq!(
+            super::bfv_phase_lift_error_bound(
+                2, 3, 35, 1,
+                1, 1, 0, 0,
+                1, 1, 0, 0,
+            ),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn phase_lift_bound_covers_nonzero_lift_quotient_case() {
+        // N=2,t=3,Q=35,Delta=11,S=3.
+        // Input 1: B0=17,B1=2,M=1,E=0 => Z1=floor((17+12+11)/35)=1.
+        // Input 2: B0=1,B1=15,M=1,E=0 => Z2=floor((1+90+11)/35)=2.
+        // E_lift = 3*2*(1*11 + 2*11 + 35*1*2) = 618.
+        assert_eq!(
+            super::bfv_phase_lift_error_bound(
+                2, 3, 35, 3,
+                17, 2, 1, 0,
+                1, 15, 1, 0,
+            ),
+            Ok(618)
+        );
+    }
+
+    #[test]
+    fn phase_lift_bound_rejects_invalid_moduli_and_dimension() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound(
+                0, 3, 35, 1, 1, 1, 1, 0, 1, 1, 1, 0,
+            ),
+            Err(BoundError::ZeroRingDimension)
+        );
+        assert_eq!(
+            super::bfv_phase_lift_error_bound(
+                2, 1, 35, 1, 1, 1, 1, 0, 1, 1, 1, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_phase_lift_error_bound(
+                2, 35, 3, 1, 1, 1, 1, 0, 1, 1, 1, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn phase_lift_bound_detects_arithmetic_overflow() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound(
+                2, 3, 35, u128::MAX,
+                1, 1, 1, 0,
+                1, 1, 1, 0,
             ),
             Err(BoundError::ArithmeticOverflow)
         );
