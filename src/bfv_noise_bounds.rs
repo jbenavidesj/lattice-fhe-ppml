@@ -220,6 +220,49 @@ pub fn strict_tensor_decoding_margin_holds(
     Ok(lhs < ciphertext_modulus)
 }
 
+/// Computes the multiplication pre-rounding bound and checks the strict
+/// coefficientwise decoding margin using the same Q, t, and output-message
+/// bound. The pre-rounding bound is rounded upward to an integer before the
+/// doubled-integer margin test, so this composition is conservative.
+///
+/// This helper inherits all mathematical assumptions documented on
+/// `bfv_multiplication_pre_rounding_error_bound` and
+/// `strict_tensor_decoding_margin_holds`. A true result is a sufficient
+/// margin check for those supplied bounds, not a standalone BFV correctness
+/// or security proof.
+pub fn bfv_multiplication_decoding_margin_holds(
+    ring_dimension: usize,
+    secret_coefficient_bound: u128,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    message_bound_1: u128,
+    message_bound_2: u128,
+    phase_error_bound_1: u128,
+    phase_error_bound_2: u128,
+    product_message_bound: u128,
+) -> Result<bool, BoundError> {
+    let pre_rounding_error = bfv_multiplication_pre_rounding_error_bound(
+        ring_dimension,
+        plaintext_modulus,
+        ciphertext_modulus,
+        message_bound_1,
+        message_bound_2,
+        phase_error_bound_1,
+        phase_error_bound_2,
+        product_message_bound,
+    )?;
+    let scale_remainder = ciphertext_modulus % plaintext_modulus;
+    strict_tensor_decoding_margin_holds(
+        ring_dimension,
+        secret_coefficient_bound,
+        pre_rounding_error,
+        product_message_bound,
+        plaintext_modulus,
+        ciphertext_modulus,
+        scale_remainder,
+    )
+}
+
 /// Conservative coefficientwise bounds for the three raw tensor components
 /// of two two-component ciphertexts. This bounds polynomial products before
 /// BFV scale-and-round; it is not yet a decryption-noise recurrence.
@@ -377,6 +420,49 @@ mod tests {
         assert_eq!(
             super::strict_tensor_decoding_margin_holds(
                 2, u128::MAX, 0, 1, 3, 25, 1,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn integrated_multiplication_margin_accepts_a_valid_positive_margin() {
+        // Zero message/error bounds isolate the rounding term; Q=8,t=2,S=0.
+        assert_eq!(
+            super::bfv_multiplication_decoding_margin_holds(
+                1, 0, 2, 8, 0, 0, 0, 0, 0,
+            ),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn integrated_multiplication_margin_rejects_equality() {
+        // Q=t=2 gives Delta=1,r=0. With N=1,S=0 and all
+        // message/error bounds zero, doubled lhs equals Q exactly.
+        assert_eq!(
+            super::bfv_multiplication_decoding_margin_holds(
+                1, 0, 2, 2, 0, 0, 0, 0, 0,
+            ),
+            Ok(false)
+        );
+    }
+
+    #[test]
+    fn integrated_multiplication_margin_propagates_invalid_moduli() {
+        assert_eq!(
+            super::bfv_multiplication_decoding_margin_holds(
+                1, 0, 3, 2, 0, 0, 0, 0, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn integrated_multiplication_margin_propagates_overflow() {
+        assert_eq!(
+            super::bfv_multiplication_decoding_margin_holds(
+                1, u128::MAX, 2, 8, 0, 0, 0, 0, 0,
             ),
             Err(BoundError::ArithmeticOverflow)
         );
