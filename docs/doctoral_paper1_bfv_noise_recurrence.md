@@ -101,15 +101,55 @@ the formal unscaled product is
 v_1v_2=\Delta^2m_1m_2+
 \Delta(m_1e_2+m_2e_1)+e_1e_2.
 \]
-This identity is an integer-polynomial identity only for the selected integer lifts of the ciphertext components. The input phase contract established earlier is, however, only a congruence modulo Q. In general, for the chosen component lifts one has
-\\[
-x_i:=c_{0,i}+c_{1,i}s=\\Delta m_i+e_i+Qz_i
-\\]
-for an integer polynomial z_i, not necessarily z_i=0. Consequently, the exact integer product x_1x_2 contains the additional terms
-\\[
-Qz_1(\\Delta m_2+e_2)+Qz_2(\\Delta m_1+e_1)+Q^2z_1z_2.
-\\]
-After multiplication by t/Q, these terms are multiples of t as integer polynomials, but they are not automatically zero in the integer phase before the final BFV decoding operation. They cannot simply be discarded from a coefficientwise nearest-rounding margin argument. A complete correctness proof must either establish a lift-compatibility condition that makes the relevant z_i zero for the actual component-product lift, or explicitly track the induced terms through componentwise scale-and-round, reduction modulo Q, and final decoding modulo t. The current recurrence does not yet do this. The exact Q/P coefficient reconstruction conditions alone do not establish z_i=0.
+This identity is an integer-polynomial identity for the selected integer lifts of the ciphertext components. The input phase contract is only a congruence modulo Q. For the chosen centered component lifts, write
+\[
+x_i:=c_{0,i}+c_{1,i}s=A_i+Qz_i,\qquad
+A_i:=\Delta m_i+e_i,
+\]
+where \(z_i\in R\) is an integer polynomial and need not be zero. Then
+\[
+x_1x_2=A_1A_2+QZ,\qquad
+Z=z_1A_2+z_2A_1+Qz_1z_2.
+\]
+The componentwise scale-and-round operation, followed by recombination with the secret, therefore has the exact integer-phase form
+\[
+\frac{t}{Q}x_1x_2+e_{\mathrm{round}}
+=\frac{t}{Q}A_1A_2+tZ+e_{\mathrm{round}}.
+\]
+Although \(tZ\) is an integer polynomial, it is not generally zero modulo Q and can affect the subsequent BFV decryption map. It must not be discarded merely because it is a multiple of t.
+
+A concrete exact counterexample is recorded in the Rust test
+\texttt{records\_nonzero\_lift\_quotient\_counterexample\_to\_naive\_product\_claim}.
+It uses \(Q=35,P=221,t=3,N=2,\Delta=11,s=-3\), with input component constants
+\[
+(c_{0,1},c_{1,1})=(-17,-2),\qquad
+(c_{0,2},c_{1,2})=(-1,15).
+\]
+Both input phases are congruent to \(-11=\Delta(-1)\pmod {35}\), so both have zero phase error. Their lift quotients are \(z_1=0,z_2=-1\). The exact tensor is \((17,-253,-30)\), its componentwise rounded result is \((1,-22,-3)\), and decryption returns \(0\), whereas the expected plaintext product is \(1\pmod 3\). Thus the existing toy differential corpus does not establish general multiplication correctness.
+
+The lift term can be bounded rather than assumed away. Suppose the centered coefficients of \(c_{0,i}\) and \(c_{1,i}\) obey bounds \(B_{0,i}\) and \(B_{1,i}\), respectively, and \(\|s\|_\infty\le S\). Since
+\[
+\|x_i\|_\infty\le B_{0,i}+NB_{1,i}S,\qquad
+\|A_i\|_\infty\le\Delta M_i+E_i,
+\]
+an integer upper bound for the lift quotient is
+\[
+Z_i^{\max}:=
+\left\lfloor
+\frac{B_{0,i}+NB_{1,i}S+\Delta M_i+E_i}{Q}
+\right\rfloor,\qquad
+\|z_i\|_\infty\le Z_i^{\max}.
+\]
+Consequently, a sufficient coefficientwise bound for the additional scaled phase term is
+\[
+E_{\mathrm{lift}}\le
+tN\left[
+Z_1^{\max}(\Delta M_2+E_2)
++Z_2^{\max}(\Delta M_1+E_1)
++QZ_1^{\max}Z_2^{\max}
+\right].
+\]
+This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. If those component bounds are unavailable, the lift contribution remains unbounded by the current recurrence.
 
 If \(\|m_i\|_\infty\leq M_i\) and \(\|e_i\|_\infty\leq E_i\), a conservative coefficient bound for the non-message part before scale is
 \[
