@@ -26,3 +26,21 @@ This record documents the user-reported Google Colab execution of the Rust refer
 These tests validate the implemented arithmetic reference cases. They do not establish a complete BFV encryption/decryption implementation, a complete ciphertext multiplication and scale-and-round pipeline, relinearization, cryptographic security, constant-time behavior, or performance.
 
 The full-suite result was supplied by the user from a Colab run. No GitHub Actions execution is claimed.
+
+
+## Follow-up integration result: nonzero components and secret
+
+Date: 2026-12-05
+
+The user subsequently reported a second toy integration test in
+`src/bfv_tensor_scale_round.rs`:
+
+- Test: `toy_tensor_scale_round_decrypts_with_nonzero_components_and_secret`.
+- Result: 1 passed, 0 failed.
+- Fixture: Q=35, t=3, P=221, N=2, secret s=1+X; both input ciphertexts have nonzero c0 and c1 components.
+- The three scaled tensor components were reconstructed in Q and passed to the three-component phase decoder.
+- Expected plaintext product was recovered.
+
+The user also reported the complete suite at 88 passed, 0 failed, 0 ignored; documentation tests: 0 tests, 0 failures.
+
+This remains a small deterministic toy fixture. It does not establish correctness for arbitrary ciphertext components, secrets, parameters, or a complete BFV multiplication implementation. In particular, componentwise rounding errors must still be analyzed after multiplication by s and s^2 in the decryption phase.
