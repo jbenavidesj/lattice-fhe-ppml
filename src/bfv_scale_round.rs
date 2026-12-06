@@ -242,12 +242,10 @@ mod tests {
     fn expected(values: &[i128], q: u64, t: u64) -> Vec<i128> {
         values.iter().map(|&x| {
             let numerator = x * t as i128;
-            let negative = numerator < 0;
-            let magnitude = numerator.abs();
-            let quotient = magnitude / q as i128;
-            let remainder = magnitude % q as i128;
-            let rounded = quotient + if 2 * remainder >= q as i128 { 1 } else { 0 };
-            if negative { -rounded } else { rounded }
+            let divisor = q as i128;
+            let floor = numerator.div_euclid(divisor);
+            let remainder = numerator.rem_euclid(divisor);
+            floor + if 2 * remainder >= divisor { 1 } else { 0 }
         }).collect()
     }
 
@@ -281,8 +279,8 @@ mod tests {
             &encode(&d, &q), &encode(&d, &p), &q, &p, 7, 4
         ).unwrap();
         assert_q_residues(&got, &d, &q, 7);
-        // floor(x+1/2): -1/2 -> 0 and +1/2 -> 1.
-        let expected = [0i128, 0, 1, 1];
+        // floor(x+1/2): [-1.5, -0.5, 0.5, 1.5] -> [-1, 0, 1, 2].
+        let expected = [-1i128, 0, 1, 2];
         for (limb_index, &modulus) in q.iter().enumerate() {
             let residues: Vec<u64> = expected.iter()
                 .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
