@@ -252,16 +252,16 @@ This bound is conservative; cancellations may make the actual error smaller. It 
 
 ## 7. Combined symbolic multiplication recurrence
 
-The expression below is only a conditional algebraic ledger for the formal product of the selected phase lifts. It is not yet a correctness bound for the implemented ciphertext multiplication: the modular phase-lift terms z_i identified in Section 4 have not been propagated through componentwise scale-and-round and final decoding. Even if exact Q/P tensor reconstruction returns the intended centered integer tensor coefficients and no approximate base-extension error is present, those facts do not imply z_i=0. The displayed recurrence becomes applicable to the implementation only after a lift-compatibility proof or a rigorous bound for all induced lift terms has been supplied. Under that additional, currently unproved condition, the scaled phase error relative to \(\Delta m_{12}\) is bounded by
+The integer phase after tensor multiplication and componentwise scale-and-round contains four separately accounted contributions: the scaled cross-error product, the deterministic plaintext-product/floor-scale discrepancy, the phase-lift contribution, and componentwise rounding. Under the hypotheses and bounds in Sections 4–6, a sufficient symbolic ledger relative to \(\Delta m_{12}\) is
 \[
 E_{\mathrm{mul}}
 \leq \frac{t}{Q}
 \left[N\Delta(M_1E_2+M_2E_1)+NE_1E_2\right]
-+E_\eta+E_{\mathrm{round}}.
++E_\eta+E_{\mathrm{lift}}+E_{\mathrm{round}}.
 \]
-Here \(E_\eta\) bounds the deterministic plaintext-product lift/floor-scale discrepancy from Section 5. If an implementation uses approximate base extension, add its proven phase-domain contribution; do not set it to zero by assumption.
+Here \(E_\eta\) is the residual deterministic plaintext-product lift/floor-scale discrepancy from Section 5, and \(E_{\mathrm{lift}}\) bounds the additional term \(tZ\) from Section 4. The explicit sufficient bound in Section 4 depends on centered component bounds \(B_{0,i},B_{1,i}\), the secret bound \(S\), and the input message/error bounds. If those component bounds cannot be established for the supported ciphertext-generation process, the recurrence cannot be instantiated and multiplication correctness remains unproved. If an implementation uses approximate base extension, add its separately proven phase-domain contribution; do not set it to zero by assumption.
 
-This recurrence is deliberately symbolic. A valid instantiation must state the message bounds \(M_i\), error bounds \(E_i\), secret bound \(S\), quotient bound for \(k\), and the exact Q/P range hypotheses. If the scale-and-round algorithm changes, this recurrence must be re-derived.
+This recurrence is deliberately symbolic. A valid instantiation must state the message bounds \(M_i\), error bounds \(E_i\), secret bound \(S\), centered component bounds \(B_{0,i},B_{1,i}\), quotient bound for \(k\), and the exact Q/P range hypotheses. If the scale-and-round algorithm changes, this recurrence must be re-derived.
 
 ## 8. Decryption correctness and margin
 
@@ -278,12 +278,12 @@ The strict correctness margin is
 \[
 \mu=Q/2-(tE_{\mathrm{final}}+Mr)>0.
 \]
-For a three-component tensor ciphertext whose only newly introduced error at this stage is componentwise scale-and-round, the rounding term must be included in the complete phase error. In particular, if \(E_{\mathrm{pre}}\) bounds all other phase-error contributions after scaling (including the multiplication cross-terms and \(E_\eta\)), a sufficient ledger is
+For a three-component tensor ciphertext whose only newly introduced error at this stage is componentwise scale-and-round, the rounding term must be included in the complete phase error. In particular, if \(E_{\mathrm{pre}}\) bounds all other phase-error contributions after scaling (including the multiplication cross-terms, \(E_\eta\), and \(E_{\mathrm{lift}}\)), a sufficient ledger is
 \[
 E_{\mathrm{final}}\leq E_{\mathrm{pre}}+
 \frac12+\frac{NS}{2}+\frac{N^2S^2}{2},
 \]
-provided the exact Q/P reconstruction assumptions of Section 9 hold and the same centered secret representative is used throughout. The strict decoding condition then becomes
+provided the exact Q/P reconstruction assumptions of Section 9 hold, the component bounds needed for \(E_{\mathrm{lift}}\) hold, and the same centered secret representative is used throughout. The strict decoding condition then becomes
 \[
 t\left(E_{\mathrm{pre}}+
 \frac12+\frac{NS}{2}+\frac{N^2S^2}{2}\right)+Mr<Q/2.
