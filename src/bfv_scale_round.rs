@@ -346,22 +346,27 @@ mod tests {
 
     #[test]
     fn rounding_is_equivariant_under_integer_translations() {
-        let q = [5, 7];
-        let p = [13, 17];
-        let base = [-35, -18, -7, 0, 7, 18, 35];
-        let shift = 35i128;
+        // Q=10, P=231, N=2, t=3. The values +/-5 are exact half ties.
+        let q = [2, 5];
+        let p = [3, 7, 11];
+        let base = [-5i128, 5];
+        let shift = 10i128; // A Q-lift shift changes t*d/Q by exactly t=3.
         let shifted: Vec<i128> = base.iter().map(|&x| x + shift).collect();
         let base_out = exact_bfv_scale_round_component(
-            &encode(&base, &q), &encode(&base, &p), &q, &p, 3, base.len()
+            &encode(&base, &q), &encode(&base, &p), &q, &p, 3, 2
         ).unwrap();
         let shifted_out = exact_bfv_scale_round_component(
-            &encode(&shifted, &q), &encode(&shifted, &p), &q, &p, 3, shifted.len()
+            &encode(&shifted, &q), &encode(&shifted, &p), &q, &p, 3, 2
         ).unwrap();
+        // floor(-1.5+0.5)=-1 and floor(1.5+0.5)=2.
+        let expected_base = [-1i128, 2];
         for (limb_index, &modulus) in q.iter().enumerate() {
+            let base_residues: Vec<u64> = expected_base.iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            assert_eq!(base_out[limb_index], base_residues);
             for i in 0..base.len() {
                 let expected_shifted = (base_out[limb_index][i] as u128
-                    + (3u128 * (shift as u128)) % modulus as u128)
-                    % modulus as u128;
+                    + 3u128) % modulus as u128;
                 assert_eq!(shifted_out[limb_index][i], expected_shifted as u64);
             }
         }
