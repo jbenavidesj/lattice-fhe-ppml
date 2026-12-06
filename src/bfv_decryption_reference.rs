@@ -29,7 +29,7 @@ fn validate(q: u64, t: u64, polys: &[&[u64]], secret: &[i64]) -> Result<usize, B
     if polys.iter().any(|p| p.len() != n) {
         return Err(BfvDecryptionError::DimensionMismatch);
     }
-    if polys.iter().flatten().any(|&x| x >= q) {
+    if polys.iter().flat_map(|p| p.iter()).any(|&x| x >= q) {
         return Err(BfvDecryptionError::DimensionMismatch);
     }
     Ok(n)
