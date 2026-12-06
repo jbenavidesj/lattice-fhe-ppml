@@ -284,12 +284,12 @@ mod tests {
     #[test]
     fn multiplication_pre_rounding_bound_includes_phase_cross_terms() {
         // N=1, t=2, Q=8 => Delta=4,r=0.
-        // C=4*(2*3+5*7)+2*3*7=174; t*C/Q=43.5, ceil=44.
+        // C=4*(2*7+5*3)+1*3*7=137; t*C/Q=34.25, ceil=35.
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(
                 1, 2, 8, 2, 5, 3, 7, 0,
             ),
-            Ok(44)
+            Ok(35)
         );
     }
 
