@@ -4,9 +4,7 @@
 //! arbitrary-precision scale-and-round oracle. It is a correctness integration
 //! test/reference path, not an optimized RNS implementation or full BFV scheme.
 
-use crate::bfv_scale_round::{
-    exact_bfv_scale_round_component, BfvScaleRoundError,
-};
+use crate::bfv_scale_round::{exact_bfv_scale_round_component, BfvScaleRoundError};
 use crate::rns_extended_tensor::{
     exact_qp_ciphertext_tensor_product, ExtendedTensorError, TensorComponents,
 };
@@ -62,26 +60,26 @@ pub fn exact_qp_tensor_product_and_scale_round(
     p_moduli: &[u64],
     plaintext_modulus: u64,
 ) -> Result<ScaledTensorComponents, BfvTensorScaleError> {
-    let tensor = exact_qp_ciphertext_tensor_product(
-        a0_q, a1_q, b0_q, b1_q, q_moduli, p_moduli,
-    )
-    .map_err(BfvTensorScaleError::Tensor)?;
-    let ring_dimension = a0_q.first()
+    let tensor = exact_qp_ciphertext_tensor_product(a0_q, a1_q, b0_q, b1_q, q_moduli, p_moduli)
+        .map_err(BfvTensorScaleError::Tensor)?;
+    let ring_dimension = a0_q
+        .first()
         .map(|limb| limb.len())
         .ok_or(BfvTensorScaleError::Tensor(
             ExtendedTensorError::PolynomialDimensionMismatch,
         ))?;
     exact_scale_round_tensor_components(
-        &tensor, q_moduli, p_moduli, plaintext_modulus, ring_dimension,
+        &tensor,
+        q_moduli,
+        p_moduli,
+        plaintext_modulus,
+        ring_dimension,
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        exact_qp_tensor_product_and_scale_round,
-        BfvTensorScaleError,
-    };
+    use super::{exact_qp_tensor_product_and_scale_round, BfvTensorScaleError};
     use crate::bfv_scale_round::BfvScaleRoundError;
     use crate::rns_extended_tensor::ExtendedTensorError;
 
@@ -89,9 +87,14 @@ mod tests {
     const P: [u64; 2] = [13, 17];
 
     fn encode_poly(poly: &[i128], basis: &[u64]) -> Vec<Vec<u64>> {
-        basis.iter().map(|&m| {
-            poly.iter().map(|&x| x.rem_euclid(m as i128) as u64).collect()
-        }).collect()
+        basis
+            .iter()
+            .map(|&m| {
+                poly.iter()
+                    .map(|&x| x.rem_euclid(m as i128) as u64)
+                    .collect()
+            })
+            .collect()
     }
 
     fn negacyclic(a: &[i128], b: &[i128]) -> Vec<i128> {
@@ -115,7 +118,11 @@ mod tests {
     }
 
     fn expected_tensor(
-        a0: &[i128], a1: &[i128], b0: &[i128], b1: &[i128], t: i128,
+        a0: &[i128],
+        a1: &[i128],
+        b0: &[i128],
+        b1: &[i128],
+        t: i128,
     ) -> [Vec<i128>; 3] {
         let d0 = negacyclic(a0, b0);
         let x = negacyclic(a0, b1);
@@ -125,13 +132,11 @@ mod tests {
         [d0, d1, d2].map(|v| v.into_iter().map(|x| round_scale(x, 35, t)).collect())
     }
 
-    fn assert_scaled_matches(
-        actual: &[Vec<Vec<u64>>; 3],
-        expected: &[Vec<i128>; 3],
-    ) {
+    fn assert_scaled_matches(actual: &[Vec<Vec<u64>>; 3], expected: &[Vec<i128>; 3]) {
         for component in 0..3 {
             for (limb, &modulus) in Q.iter().enumerate() {
-                let residues: Vec<u64> = expected[component].iter()
+                let residues: Vec<u64> = expected[component]
+                    .iter()
                     .map(|&x| x.rem_euclid(modulus as i128) as u64)
                     .collect();
                 assert_eq!(actual[component][limb], residues);
@@ -149,10 +154,15 @@ mod tests {
         let b1 = [-7, 8];
 
         let got = exact_qp_tensor_product_and_scale_round(
-            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
-            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
-            &Q, &P, 3,
-        ).unwrap();
+            &encode_poly(&a0, &Q),
+            &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q),
+            &encode_poly(&b1, &Q),
+            &Q,
+            &P,
+            3,
+        )
+        .unwrap();
 
         let expected = expected_tensor(&a0, &a1, &b0, &b1, 3);
         assert_scaled_matches(&got.q_basis, &expected);
@@ -165,9 +175,7 @@ mod tests {
         let a0 = encode_poly(&[1, 0], &q);
         let a1 = encode_poly(&[0, 1], &q);
         assert_eq!(
-            exact_qp_tensor_product_and_scale_round(
-                &a0, &a1, &a0, &a1, &q, &p, 4,
-            ),
+            exact_qp_tensor_product_and_scale_round(&a0, &a1, &a0, &a1, &q, &p, 4,),
             Err(BfvTensorScaleError::ScaleRound(
                 BfvScaleRoundError::InsufficientScaleRange,
             )),
@@ -175,10 +183,13 @@ mod tests {
     }
 
     fn reconstruct_q_component(limbs: &[Vec<u64>]) -> Vec<u64> {
-        (0..limbs[0].len()).map(|i| {
-            (0..35u64).find(|&x| x % 5 == limbs[0][i] && x % 7 == limbs[1][i])
-                .expect("coprime toy Q basis has a unique CRT representative")
-        }).collect()
+        (0..limbs[0].len())
+            .map(|i| {
+                (0..35u64)
+                    .find(|&x| x % 5 == limbs[0][i] && x % 7 == limbs[1][i])
+                    .expect("coprime toy Q basis has a unique CRT representative")
+            })
+            .collect()
     }
 
     #[test]
@@ -201,16 +212,20 @@ mod tests {
             let zero = [0i128, 0];
 
             let scaled = exact_qp_tensor_product_and_scale_round(
-                &encode_poly(&a0, &Q), &encode_poly(&zero, &Q),
-                &encode_poly(&b0, &Q), &encode_poly(&zero, &Q),
-                &Q, &P, 3,
-            ).unwrap();
+                &encode_poly(&a0, &Q),
+                &encode_poly(&zero, &Q),
+                &encode_poly(&b0, &Q),
+                &encode_poly(&zero, &Q),
+                &Q,
+                &P,
+                3,
+            )
+            .unwrap();
 
             let c0 = reconstruct_q_component(&scaled.q_basis[0]);
             let c1 = reconstruct_q_component(&scaled.q_basis[1]);
             let c2 = reconstruct_q_component(&scaled.q_basis[2]);
-            let decoded = decrypt_three_component(&c0, &c1, &c2, &[0, 0], 35, 3)
-                .unwrap();
+            let decoded = decrypt_three_component(&c0, &c1, &c2, &[0, 0], 35, 3).unwrap();
 
             assert_eq!(decoded, vec![expected_product, 0]);
         }
@@ -230,23 +245,31 @@ mod tests {
         let secret = [1i64, 1i64];
 
         let scaled = exact_qp_tensor_product_and_scale_round(
-            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
-            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
-            &Q, &P, 3,
-        ).unwrap();
+            &encode_poly(&a0, &Q),
+            &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q),
+            &encode_poly(&b1, &Q),
+            &Q,
+            &P,
+            3,
+        )
+        .unwrap();
 
         let c0 = reconstruct_q_component(&scaled.q_basis[0]);
         let c1 = reconstruct_q_component(&scaled.q_basis[1]);
         let c2 = reconstruct_q_component(&scaled.q_basis[2]);
-        let decoded = decrypt_three_component(&c0, &c1, &c2, &secret, 35, 3)
-            .unwrap();
+        let decoded = decrypt_three_component(&c0, &c1, &c2, &secret, 35, 3).unwrap();
 
         assert_eq!(decoded, vec![1, 0]);
     }
 
     fn centered_mod_q(value: i128) -> i128 {
         let residue = value.rem_euclid(35);
-        if residue > 17 { residue - 35 } else { residue }
+        if residue > 17 {
+            residue - 35
+        } else {
+            residue
+        }
     }
 
     fn make_toy_ciphertext(
@@ -255,7 +278,9 @@ mod tests {
         secret: &[i128],
     ) -> (Vec<i128>, Vec<i128>) {
         let c1s = negacyclic(c1, secret);
-        let c0 = message.iter().zip(c1s)
+        let c0 = message
+            .iter()
+            .zip(c1s)
             .map(|(&m, product)| centered_mod_q(11 * m - product))
             .collect();
         (c0, c1.to_vec())
@@ -269,44 +294,43 @@ mod tests {
         // c0+c1*s is Delta*m modulo Q, with Delta=floor(35/3)=11.
         // This exercises nonzero components, several nonzero secrets, signed
         // message coefficients, and negacyclic wraparound.
-        let secrets: [[i128; 2]; 5] = [
-            [1, 1], [1, -1], [2, 1], [1, 2], [-1, -1],
-        ];
-        let messages: [[i128; 2]; 4] = [
-            [1, 0], [-1, 1], [1, -1], [0, -1],
-        ];
-        let masks: [[i128; 2]; 4] = [
-            [1, 0], [0, 1], [-1, 1], [1, -1],
-        ];
+        let secrets: [[i128; 2]; 5] = [[1, 1], [1, -1], [2, 1], [1, 2], [-1, -1]];
+        let messages: [[i128; 2]; 4] = [[1, 0], [-1, 1], [1, -1], [0, -1]];
+        let masks: [[i128; 2]; 4] = [[1, 0], [0, 1], [-1, 1], [1, -1]];
 
         let mut checked = 0usize;
         for secret in secrets.iter() {
             for (i, message_a) in messages.iter().enumerate() {
                 for (j, message_b) in messages.iter().enumerate() {
-                    let (a0, a1) = make_toy_ciphertext(
-                        message_a, &masks[(i + j) % masks.len()], secret,
-                    );
+                    let (a0, a1) =
+                        make_toy_ciphertext(message_a, &masks[(i + j) % masks.len()], secret);
                     let (b0, b1) = make_toy_ciphertext(
-                        message_b, &masks[(2 * i + j + 1) % masks.len()], secret,
+                        message_b,
+                        &masks[(2 * i + j + 1) % masks.len()],
+                        secret,
                     );
 
                     let scaled = exact_qp_tensor_product_and_scale_round(
-                        &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
-                        &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
-                        &Q, &P, 3,
-                    ).unwrap();
+                        &encode_poly(&a0, &Q),
+                        &encode_poly(&a1, &Q),
+                        &encode_poly(&b0, &Q),
+                        &encode_poly(&b1, &Q),
+                        &Q,
+                        &P,
+                        3,
+                    )
+                    .unwrap();
 
                     let c0 = reconstruct_q_component(&scaled.q_basis[0]);
                     let c1 = reconstruct_q_component(&scaled.q_basis[1]);
                     let c2 = reconstruct_q_component(&scaled.q_basis[2]);
                     let secret_i64: Vec<i64> = secret.iter().map(|&x| x as i64).collect();
-                    let decoded = decrypt_three_component(
-                        &c0, &c1, &c2, &secret_i64, 35, 3,
-                    ).unwrap();
+                    let decoded =
+                        decrypt_three_component(&c0, &c1, &c2, &secret_i64, 35, 3).unwrap();
 
                     let product = negacyclic(message_a, message_b);
-                    let expected: Vec<u64> = product.iter()
-                        .map(|&x| x.rem_euclid(3) as u64).collect();
+                    let expected: Vec<u64> =
+                        product.iter().map(|&x| x.rem_euclid(3) as u64).collect();
                     assert_eq!(
                         decoded, expected,
                         "differential mismatch for secret={:?}, m_a={:?}, m_b={:?}",
@@ -338,10 +362,15 @@ mod tests {
         assert_eq!((-11i128).rem_euclid(35), (-46i128).rem_euclid(35));
 
         let scaled = exact_qp_tensor_product_and_scale_round(
-            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
-            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q),
-            &Q, &P, 3,
-        ).unwrap();
+            &encode_poly(&a0, &Q),
+            &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q),
+            &encode_poly(&b1, &Q),
+            &Q,
+            &P,
+            3,
+        )
+        .unwrap();
 
         let c0 = reconstruct_q_component(&scaled.q_basis[0]);
         let c1 = reconstruct_q_component(&scaled.q_basis[1]);
@@ -351,9 +380,7 @@ mod tests {
         assert_eq!(c1, vec![13, 0]); // -22 mod 35
         assert_eq!(c2, vec![32, 0]); // -3 mod 35
 
-        let decoded = decrypt_three_component(
-            &c0, &c1, &c2, &secret, 35, 3,
-        ).unwrap();
+        let decoded = decrypt_three_component(&c0, &c1, &c2, &secret, 35, 3).unwrap();
         assert_eq!(decoded, vec![0, 0]);
         assert_ne!(decoded, vec![1, 0]); // Expected (-1)*(-1) mod 3.
     }
@@ -365,9 +392,7 @@ mod tests {
         let a0 = encode_poly(&[1, 0], &q);
         let a1 = encode_poly(&[0, 1], &q);
         assert_eq!(
-            exact_qp_tensor_product_and_scale_round(
-                &a0, &a1, &a0, &a1, &q, &p, 3,
-            ),
+            exact_qp_tensor_product_and_scale_round(&a0, &a1, &a0, &a1, &q, &p, 3,),
             Err(BfvTensorScaleError::Tensor(
                 ExtendedTensorError::NonCoprimeCombinedBasis,
             )),

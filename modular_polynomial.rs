@@ -65,7 +65,11 @@ impl Modulus {
     }
 
     fn neg(self, a: u64) -> u64 {
-        if a == 0 { 0 } else { self.value - a }
+        if a == 0 {
+            0
+        } else {
+            self.value - a
+        }
     }
 
     fn mul(self, a: u64, b: u64) -> u64 {
@@ -112,24 +116,21 @@ pub struct ModPolynomial {
 impl ModPolynomial {
     /// Constructs a polynomial from canonical residues without normalizing
     /// them. Rejects empty vectors and residues greater than or equal to m.
-    pub fn from_residues(
-        modulus: Modulus,
-        coefficients: Vec<u64>,
-    ) -> Result<Self, ModularError> {
+    pub fn from_residues(modulus: Modulus, coefficients: Vec<u64>) -> Result<Self, ModularError> {
         if coefficients.is_empty() {
             return Err(ModularError::EmptyPolynomial);
         }
         if coefficients.iter().any(|&c| c >= modulus.value) {
             return Err(ModularError::NonCanonicalCoefficient);
         }
-        Ok(Self { modulus, coefficients })
+        Ok(Self {
+            modulus,
+            coefficients,
+        })
     }
 
     /// Maps signed integer coefficients to canonical residues modulo m.
-    pub fn from_signed(
-        modulus: Modulus,
-        coefficients: &[i128],
-    ) -> Result<Self, ModularError> {
+    pub fn from_signed(modulus: Modulus, coefficients: &[i128]) -> Result<Self, ModularError> {
         if coefficients.is_empty() {
             return Err(ModularError::EmptyPolynomial);
         }
@@ -187,30 +188,42 @@ impl ModPolynomial {
 
     pub fn add(&self, rhs: &Self) -> Result<Self, ModularError> {
         self.check_compatible(rhs)?;
-        let coefficients = self.coefficients
+        let coefficients = self
+            .coefficients
             .iter()
             .zip(&rhs.coefficients)
             .map(|(&a, &b)| self.modulus.add(a, b))
             .collect();
-        Ok(Self { modulus: self.modulus, coefficients })
+        Ok(Self {
+            modulus: self.modulus,
+            coefficients,
+        })
     }
 
     pub fn sub(&self, rhs: &Self) -> Result<Self, ModularError> {
         self.check_compatible(rhs)?;
-        let coefficients = self.coefficients
+        let coefficients = self
+            .coefficients
             .iter()
             .zip(&rhs.coefficients)
             .map(|(&a, &b)| self.modulus.sub(a, b))
             .collect();
-        Ok(Self { modulus: self.modulus, coefficients })
+        Ok(Self {
+            modulus: self.modulus,
+            coefficients,
+        })
     }
 
     pub fn neg(&self) -> Self {
-        let coefficients = self.coefficients
+        let coefficients = self
+            .coefficients
             .iter()
             .map(|&a| self.modulus.neg(a))
             .collect();
-        Self { modulus: self.modulus, coefficients }
+        Self {
+            modulus: self.modulus,
+            coefficients,
+        }
     }
 
     /// Reference negacyclic convolution using X^N = -1.
@@ -235,7 +248,10 @@ impl ModPolynomial {
             }
         }
 
-        Ok(Self { modulus: self.modulus, coefficients: out })
+        Ok(Self {
+            modulus: self.modulus,
+            coefficients: out,
+        })
     }
 }
 
@@ -306,7 +322,10 @@ mod tests {
     fn x_to_n_equals_minus_one() {
         let x3 = ModPolynomial::from_residues(ring(17), vec![0, 0, 0, 1]).unwrap();
         let x = ModPolynomial::from_residues(ring(17), vec![0, 1, 0, 0]).unwrap();
-        assert_eq!(x3.negacyclic_mul(&x).unwrap().coefficients(), &[16, 0, 0, 0]);
+        assert_eq!(
+            x3.negacyclic_mul(&x).unwrap().coefficients(),
+            &[16, 0, 0, 0]
+        );
     }
 
     #[test]
@@ -323,10 +342,8 @@ mod tests {
         let a = ModPolynomial::from_residues(ring(17), vec![1, 2]).unwrap();
         let short = ModPolynomial::from_residues(ring(17), vec![1]).unwrap();
         let other_modulus = ModPolynomial::from_residues(ring(19), vec![1, 2]).unwrap();
-        let plaintext = ModPolynomial::from_residues(
-            Modulus::plaintext(17).unwrap(),
-            vec![1, 2],
-        ).unwrap();
+        let plaintext =
+            ModPolynomial::from_residues(Modulus::plaintext(17).unwrap(), vec![1, 2]).unwrap();
 
         assert_eq!(a.add(&short), Err(ModularError::DimensionMismatch));
         assert_eq!(a.add(&other_modulus), Err(ModularError::ModulusMismatch));
@@ -336,14 +353,8 @@ mod tests {
     #[test]
     fn supports_products_near_u64_modulus_limit() {
         let m = u64::MAX;
-        let a = ModPolynomial::from_residues(
-            ring(m),
-            vec![m - 1, m - 2, 1],
-        ).unwrap();
-        let b = ModPolynomial::from_residues(
-            ring(m),
-            vec![m - 1, 2, m - 3],
-        ).unwrap();
+        let a = ModPolynomial::from_residues(ring(m), vec![m - 1, m - 2, 1]).unwrap();
+        let b = ModPolynomial::from_residues(ring(m), vec![m - 1, 2, m - 3]).unwrap();
         let product = a.negacyclic_mul(&b).unwrap();
         assert!(product.coefficients().iter().all(|&c| c < m));
     }

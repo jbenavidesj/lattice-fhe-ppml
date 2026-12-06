@@ -7,9 +7,7 @@
 use crate::rns_multiprecision_base_extension::{
     exact_centered_base_extend_multiprecision, MultiPrecisionBaseExtensionError,
 };
-use crate::rns_negacyclic_tensor::{
-    rns_negacyclic_tensor_product, NegacyclicTensorError,
-};
+use crate::rns_negacyclic_tensor::{rns_negacyclic_tensor_product, NegacyclicTensorError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExtendedTensorError {
@@ -106,11 +104,7 @@ fn extend_polynomial(
     Ok(output)
 }
 
-fn add_rns_polynomials(
-    lhs: &[Vec<u64>],
-    rhs: &[Vec<u64>],
-    moduli: &[u64],
-) -> Vec<Vec<u64>> {
+fn add_rns_polynomials(lhs: &[Vec<u64>], rhs: &[Vec<u64>], moduli: &[u64]) -> Vec<Vec<u64>> {
     lhs.iter()
         .zip(rhs)
         .zip(moduli)
@@ -130,15 +124,13 @@ fn tensor_in_basis(
     b1: &[Vec<u64>],
     moduli: &[u64],
 ) -> Result<[Vec<Vec<u64>>; 3], ExtendedTensorError> {
-    let d0 = rns_negacyclic_tensor_product(a0, b0, moduli)
-        .map_err(ExtendedTensorError::Tensor)?;
-    let left = rns_negacyclic_tensor_product(a0, b1, moduli)
-        .map_err(ExtendedTensorError::Tensor)?;
-    let right = rns_negacyclic_tensor_product(a1, b0, moduli)
-        .map_err(ExtendedTensorError::Tensor)?;
+    let d0 = rns_negacyclic_tensor_product(a0, b0, moduli).map_err(ExtendedTensorError::Tensor)?;
+    let left =
+        rns_negacyclic_tensor_product(a0, b1, moduli).map_err(ExtendedTensorError::Tensor)?;
+    let right =
+        rns_negacyclic_tensor_product(a1, b0, moduli).map_err(ExtendedTensorError::Tensor)?;
     let d1 = add_rns_polynomials(&left, &right, moduli);
-    let d2 = rns_negacyclic_tensor_product(a1, b1, moduli)
-        .map_err(ExtendedTensorError::Tensor)?;
+    let d2 = rns_negacyclic_tensor_product(a1, b1, moduli).map_err(ExtendedTensorError::Tensor)?;
     Ok([d0, d1, d2])
 }
 
@@ -179,7 +171,11 @@ mod tests {
     fn encode_poly(poly: &[i128], basis: &[u64]) -> Vec<Vec<u64>> {
         basis
             .iter()
-            .map(|&m| poly.iter().map(|&x| x.rem_euclid(m as i128) as u64).collect())
+            .map(|&m| {
+                poly.iter()
+                    .map(|&x| x.rem_euclid(m as i128) as u64)
+                    .collect()
+            })
             .collect()
     }
 
@@ -196,9 +192,7 @@ mod tests {
         out
     }
 
-    fn direct_tensor(
-        a0: &[i128], a1: &[i128], b0: &[i128], b1: &[i128],
-    ) -> [Vec<i128>; 3] {
+    fn direct_tensor(a0: &[i128], a1: &[i128], b0: &[i128], b1: &[i128]) -> [Vec<i128>; 3] {
         let d0 = direct_negacyclic(a0, b0);
         let x = direct_negacyclic(a0, b1);
         let y = direct_negacyclic(a1, b0);
@@ -207,11 +201,7 @@ mod tests {
         [d0, d1, d2]
     }
 
-    fn assert_basis_matches(
-        actual: &[Vec<Vec<u64>>; 3],
-        expected: &[Vec<i128>; 3],
-        basis: &[u64],
-    ) {
+    fn assert_basis_matches(actual: &[Vec<Vec<u64>>; 3], expected: &[Vec<i128>; 3], basis: &[u64]) {
         for component in 0..3 {
             for (limb_index, &modulus) in basis.iter().enumerate() {
                 let expected_residues: Vec<u64> = expected[component]
@@ -233,9 +223,14 @@ mod tests {
         let b1 = [-7, 8];
 
         let got = exact_qp_ciphertext_tensor_product(
-            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
-            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q), &Q, &P,
-        ).unwrap();
+            &encode_poly(&a0, &Q),
+            &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q),
+            &encode_poly(&b1, &Q),
+            &Q,
+            &P,
+        )
+        .unwrap();
 
         let expected = direct_tensor(&a0, &a1, &b0, &b1);
         assert_basis_matches(&got.q_basis, &expected, &Q);
@@ -249,9 +244,14 @@ mod tests {
         let b0 = [1, -1];
         let b1 = [-1, 1];
         let got = exact_qp_ciphertext_tensor_product(
-            &encode_poly(&a0, &Q), &encode_poly(&a1, &Q),
-            &encode_poly(&b0, &Q), &encode_poly(&b1, &Q), &Q, &P,
-        ).unwrap();
+            &encode_poly(&a0, &Q),
+            &encode_poly(&a1, &Q),
+            &encode_poly(&b0, &Q),
+            &encode_poly(&b1, &Q),
+            &Q,
+            &P,
+        )
+        .unwrap();
         let expected = direct_tensor(&a0, &a1, &b0, &b1);
         assert_basis_matches(&got.q_basis, &expected, &Q);
         assert_basis_matches(&got.p_basis, &expected, &P);
@@ -262,8 +262,12 @@ mod tests {
         let bad_p = [13, 5];
         assert_eq!(
             exact_qp_ciphertext_tensor_product(
-                &encode_poly(&[1, 0], &Q), &encode_poly(&[0, 1], &Q),
-                &encode_poly(&[1, 1], &Q), &encode_poly(&[1, -1], &Q), &Q, &bad_p,
+                &encode_poly(&[1, 0], &Q),
+                &encode_poly(&[0, 1], &Q),
+                &encode_poly(&[1, 1], &Q),
+                &encode_poly(&[1, -1], &Q),
+                &Q,
+                &bad_p,
             ),
             Err(ExtendedTensorError::NonCoprimeCombinedBasis)
         );
@@ -274,9 +278,7 @@ mod tests {
         let malformed = vec![vec![1, 2], vec![1]];
         let valid = encode_poly(&[1, 0], &Q);
         assert_eq!(
-            exact_qp_ciphertext_tensor_product(
-                &malformed, &valid, &valid, &valid, &Q, &P,
-            ),
+            exact_qp_ciphertext_tensor_product(&malformed, &valid, &valid, &valid, &Q, &P,),
             Err(ExtendedTensorError::PolynomialDimensionMismatch)
         );
     }
@@ -286,9 +288,7 @@ mod tests {
         let valid = encode_poly(&[1, 0], &Q);
         let malformed = vec![vec![1, 0]];
         assert_eq!(
-            exact_qp_ciphertext_tensor_product(
-                &malformed, &valid, &valid, &valid, &Q, &P,
-            ),
+            exact_qp_ciphertext_tensor_product(&malformed, &valid, &valid, &valid, &Q, &P,),
             Err(ExtendedTensorError::LimbCountMismatch)
         );
     }

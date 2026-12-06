@@ -172,7 +172,8 @@ impl BigUint32 {
     }
 
     fn bit(&self, index: usize) -> bool {
-        self.limbs.get(index / 32)
+        self.limbs
+            .get(index / 32)
             .map(|limb| ((limb >> (index % 32)) & 1) != 0)
             .unwrap_or(false)
     }
@@ -244,7 +245,9 @@ impl BigUint32 {
                 remainder.add_assign(&Self::from_u64(1));
             }
             if remainder.cmp_mag(divisor) != Ordering::Less {
-                remainder.sub_assign(divisor).expect("comparison established ordering");
+                remainder
+                    .sub_assign(divisor)
+                    .expect("comparison established ordering");
                 quotient.set_bit(index);
             }
         }
@@ -252,14 +255,12 @@ impl BigUint32 {
         remainder.normalize();
         Some((quotient, remainder))
     }
-
 }
 
 #[cfg(test)]
 mod tests {
     use super::{BigUint32, BigUint32Error};
     use core::cmp::Ordering;
-
 
     #[test]
     fn arbitrary_width_multiplication_matches_small_integer_oracle() {
@@ -308,14 +309,18 @@ mod tests {
 
     #[test]
     fn addition_propagates_carry_across_limbs() {
-        let mut a = BigUint32 { limbs: vec![u32::MAX, u32::MAX] };
+        let mut a = BigUint32 {
+            limbs: vec![u32::MAX, u32::MAX],
+        };
         a.add_assign(&BigUint32::from_u64(1));
         assert_eq!(a.limbs(), &[0, 0, 1]);
     }
 
     #[test]
     fn subtraction_propagates_borrow_across_limbs() {
-        let mut a = BigUint32 { limbs: vec![0, 0, 1] };
+        let mut a = BigUint32 {
+            limbs: vec![0, 0, 1],
+        };
         a.sub_assign(&BigUint32::from_u64(1)).unwrap();
         assert_eq!(a.limbs(), &[u32::MAX, u32::MAX]);
     }
@@ -364,8 +369,13 @@ mod tests {
         let factors = [u64::MAX, u64::MAX, u64::MAX];
         let product = BigUint32::product_u64(&factors).unwrap();
         assert!(product.limbs().len() > 4);
-        assert_eq!(product.rem_u64(65537), Some(
-            factors.iter().fold(1u128, |acc, x| (acc * (*x as u128)) % 65537) as u64
-        ));
+        assert_eq!(
+            product.rem_u64(65537),
+            Some(
+                factors
+                    .iter()
+                    .fold(1u128, |acc, x| (acc * (*x as u128)) % 65537) as u64
+            )
+        );
     }
 }

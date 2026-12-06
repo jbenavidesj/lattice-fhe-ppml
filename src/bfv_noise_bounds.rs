@@ -28,24 +28,21 @@ impl AbsBound {
 
     /// Triangle-inequality bound for coefficientwise addition or subtraction.
     pub fn add(self, rhs: Self) -> Result<Self, BoundError> {
-        self.0.checked_add(rhs.0)
+        self.0
+            .checked_add(rhs.0)
             .map(Self)
             .ok_or(BoundError::ArithmeticOverflow)
     }
 
     /// Bound for one coefficient of a negacyclic product:
     /// ||f*g||_infinity <= N * ||f||_infinity * ||g||_infinity.
-    pub fn negacyclic_product(
-        self,
-        rhs: Self,
-        ring_dimension: usize,
-    ) -> Result<Self, BoundError> {
+    pub fn negacyclic_product(self, rhs: Self, ring_dimension: usize) -> Result<Self, BoundError> {
         if ring_dimension == 0 {
             return Err(BoundError::ZeroRingDimension);
         }
-        let n = u128::try_from(ring_dimension)
-            .map_err(|_| BoundError::DimensionOverflow)?;
-        self.0.checked_mul(rhs.0)
+        let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
+        self.0
+            .checked_mul(rhs.0)
             .and_then(|v| v.checked_mul(n))
             .map(Self)
             .ok_or(BoundError::ArithmeticOverflow)
@@ -65,15 +62,17 @@ pub fn twice_weighted_tensor_rounding_bound(
     if ring_dimension == 0 {
         return Err(BoundError::ZeroRingDimension);
     }
-    let n = u128::try_from(ring_dimension)
-        .map_err(|_| BoundError::DimensionOverflow)?;
-    let ns = n.checked_mul(secret_coefficient_bound)
+    let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
+    let ns = n
+        .checked_mul(secret_coefficient_bound)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let n2s2 = n.checked_mul(n)
+    let n2s2 = n
+        .checked_mul(n)
         .and_then(|v| v.checked_mul(secret_coefficient_bound))
         .and_then(|v| v.checked_mul(secret_coefficient_bound))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    1u128.checked_add(ns)
+    1u128
+        .checked_add(ns)
         .and_then(|v| v.checked_add(n2s2))
         .ok_or(BoundError::ArithmeticOverflow)
 }
@@ -112,29 +111,32 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
         return Err(BoundError::InvalidModulus);
     }
 
-    let n = u128::try_from(ring_dimension)
-        .map_err(|_| BoundError::DimensionOverflow)?;
+    let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
     let delta = ciphertext_modulus / plaintext_modulus;
     let r = ciphertext_modulus % plaintext_modulus;
 
     let cross_messages = message_bound_1
         .checked_mul(phase_error_bound_2)
         .and_then(|v| {
-            message_bound_2.checked_mul(phase_error_bound_1)
+            message_bound_2
+                .checked_mul(phase_error_bound_1)
                 .and_then(|w| v.checked_add(w))
         })
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let scaled_cross = delta.checked_mul(cross_messages)
+    let scaled_cross = delta
+        .checked_mul(cross_messages)
         .and_then(|v| v.checked_mul(n))
         .ok_or(BoundError::ArithmeticOverflow)?;
     let error_product = phase_error_bound_1
         .checked_mul(phase_error_bound_2)
         .and_then(|v| v.checked_mul(n))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let c = scaled_cross.checked_add(error_product)
+    let c = scaled_cross
+        .checked_add(error_product)
         .ok_or(BoundError::ArithmeticOverflow)?;
 
-    let k_num = n.checked_mul(message_bound_1)
+    let k_num = n
+        .checked_mul(message_bound_1)
         .and_then(|v| v.checked_mul(message_bound_2))
         .and_then(|v| v.checked_add(product_message_bound))
         .ok_or(BoundError::ArithmeticOverflow)?;
@@ -150,18 +152,21 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
         .and_then(|v| v.checked_mul(r))
         .and_then(|v| v.checked_mul(product_message_bound))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let quotient_factor = r.checked_mul(ciphertext_modulus)
+    let quotient_factor = r
+        .checked_mul(ciphertext_modulus)
         .and_then(|v| v.checked_mul(2))
         .and_then(|v| r.checked_mul(r).and_then(|r2| v.checked_sub(r2)))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let quotient_numerator = quotient_factor.checked_mul(k_num)
+    let quotient_numerator = quotient_factor
+        .checked_mul(k_num)
         .ok_or(BoundError::ArithmeticOverflow)?;
 
     let numerator = scaled_cross_numerator
         .checked_add(floor_scale_numerator)
         .and_then(|v| v.checked_add(quotient_numerator))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let denominator = ciphertext_modulus.checked_mul(plaintext_modulus)
+    let denominator = ciphertext_modulus
+        .checked_mul(plaintext_modulus)
         .ok_or(BoundError::ArithmeticOverflow)?;
 
     let quotient = numerator / denominator;
@@ -169,7 +174,9 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
     if remainder == 0 {
         Ok(quotient)
     } else {
-        quotient.checked_add(1).ok_or(BoundError::ArithmeticOverflow)
+        quotient
+            .checked_add(1)
+            .ok_or(BoundError::ArithmeticOverflow)
     }
 }
 
@@ -211,47 +218,61 @@ pub fn bfv_phase_lift_error_bound(
         return Err(BoundError::InvalidModulus);
     }
 
-    let n = u128::try_from(ring_dimension)
-        .map_err(|_| BoundError::DimensionOverflow)?;
+    let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
     let delta = ciphertext_modulus / plaintext_modulus;
 
     let lift_numerator_1 = component1_bound_1
         .checked_mul(n)
         .and_then(|v| v.checked_mul(secret_coefficient_bound))
         .and_then(|v| v.checked_add(component0_bound_1))
-        .and_then(|v| delta.checked_mul(message_bound_1).and_then(|m| v.checked_add(m)))
+        .and_then(|v| {
+            delta
+                .checked_mul(message_bound_1)
+                .and_then(|m| v.checked_add(m))
+        })
         .and_then(|v| v.checked_add(phase_error_bound_1))
         .ok_or(BoundError::ArithmeticOverflow)?;
     let lift_numerator_2 = component1_bound_2
         .checked_mul(n)
         .and_then(|v| v.checked_mul(secret_coefficient_bound))
         .and_then(|v| v.checked_add(component0_bound_2))
-        .and_then(|v| delta.checked_mul(message_bound_2).and_then(|m| v.checked_add(m)))
+        .and_then(|v| {
+            delta
+                .checked_mul(message_bound_2)
+                .and_then(|m| v.checked_add(m))
+        })
         .and_then(|v| v.checked_add(phase_error_bound_2))
         .ok_or(BoundError::ArithmeticOverflow)?;
 
     let z1 = lift_numerator_1 / ciphertext_modulus;
     let z2 = lift_numerator_2 / ciphertext_modulus;
 
-    let scaled_message_error_1 = delta.checked_mul(message_bound_1)
+    let scaled_message_error_1 = delta
+        .checked_mul(message_bound_1)
         .and_then(|v| v.checked_add(phase_error_bound_1))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let scaled_message_error_2 = delta.checked_mul(message_bound_2)
+    let scaled_message_error_2 = delta
+        .checked_mul(message_bound_2)
         .and_then(|v| v.checked_add(phase_error_bound_2))
         .ok_or(BoundError::ArithmeticOverflow)?;
 
-    let term_1 = z1.checked_mul(scaled_message_error_2)
+    let term_1 = z1
+        .checked_mul(scaled_message_error_2)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let term_2 = z2.checked_mul(scaled_message_error_1)
+    let term_2 = z2
+        .checked_mul(scaled_message_error_1)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let term_3 = ciphertext_modulus.checked_mul(z1)
+    let term_3 = ciphertext_modulus
+        .checked_mul(z1)
         .and_then(|v| v.checked_mul(z2))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let sum = term_1.checked_add(term_2)
+    let sum = term_1
+        .checked_add(term_2)
         .and_then(|v| v.checked_add(term_3))
         .ok_or(BoundError::ArithmeticOverflow)?;
 
-    plaintext_modulus.checked_mul(n)
+    plaintext_modulus
+        .checked_mul(n)
         .and_then(|v| v.checked_mul(sum))
         .ok_or(BoundError::ArithmeticOverflow)
 }
@@ -312,26 +333,27 @@ pub fn strict_tensor_decoding_margin_holds(
     if ring_dimension == 0 {
         return Err(BoundError::ZeroRingDimension);
     }
-    if plaintext_modulus < 2 || ciphertext_modulus < 2
-        || scale_remainder >= plaintext_modulus
-    {
+    if plaintext_modulus < 2 || ciphertext_modulus < 2 || scale_remainder >= plaintext_modulus {
         return Err(BoundError::InvalidModulus);
     }
 
-    let twice_rounding = twice_weighted_tensor_rounding_bound(
-        ring_dimension, secret_coefficient_bound,
-    )?;
-    let twice_pre_error = pre_rounding_error_bound.checked_mul(2)
+    let twice_rounding =
+        twice_weighted_tensor_rounding_bound(ring_dimension, secret_coefficient_bound)?;
+    let twice_pre_error = pre_rounding_error_bound
+        .checked_mul(2)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let twice_total_error = twice_pre_error.checked_add(twice_rounding)
+    let twice_total_error = twice_pre_error
+        .checked_add(twice_rounding)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let scaled_error = plaintext_modulus.checked_mul(twice_total_error)
+    let scaled_error = plaintext_modulus
+        .checked_mul(twice_total_error)
         .ok_or(BoundError::ArithmeticOverflow)?;
     let message_remainder = plaintext_coefficient_bound
         .checked_mul(scale_remainder)
         .and_then(|v| v.checked_mul(2))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let lhs = scaled_error.checked_add(message_remainder)
+    let lhs = scaled_error
+        .checked_add(message_remainder)
         .ok_or(BoundError::ArithmeticOverflow)?;
 
     Ok(lhs < ciphertext_modulus)
@@ -414,31 +436,47 @@ pub fn bfv_multiplication_margin_with_centered_components(
     product_message_bound: u128,
 ) -> Result<CenteredComponentMarginReport, BoundError> {
     let pre_rounding = bfv_multiplication_pre_rounding_error_bound(
-        ring_dimension, plaintext_modulus, ciphertext_modulus,
-        message_bound_1, message_bound_2,
-        phase_error_bound_1, phase_error_bound_2, product_message_bound,
+        ring_dimension,
+        plaintext_modulus,
+        ciphertext_modulus,
+        message_bound_1,
+        message_bound_2,
+        phase_error_bound_1,
+        phase_error_bound_2,
+        product_message_bound,
     )?;
     let phase_lift = bfv_phase_lift_error_bound_for_centered_components(
-        ring_dimension, plaintext_modulus, ciphertext_modulus,
-        secret_coefficient_bound, message_bound_1, phase_error_bound_1,
-        message_bound_2, phase_error_bound_2,
+        ring_dimension,
+        plaintext_modulus,
+        ciphertext_modulus,
+        secret_coefficient_bound,
+        message_bound_1,
+        phase_error_bound_1,
+        message_bound_2,
+        phase_error_bound_2,
     )?;
-    let combined = pre_rounding.checked_add(phase_lift)
+    let combined = pre_rounding
+        .checked_add(phase_lift)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let twice_rounding = twice_weighted_tensor_rounding_bound(
-        ring_dimension, secret_coefficient_bound,
-    )?;
-    let twice_pre = combined.checked_mul(2)
+    let twice_rounding =
+        twice_weighted_tensor_rounding_bound(ring_dimension, secret_coefficient_bound)?;
+    let twice_pre = combined
+        .checked_mul(2)
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let scaled_error = plaintext_modulus.checked_mul(
-        twice_pre.checked_add(twice_rounding)
-            .ok_or(BoundError::ArithmeticOverflow)?
-    ).ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_error = plaintext_modulus
+        .checked_mul(
+            twice_pre
+                .checked_add(twice_rounding)
+                .ok_or(BoundError::ArithmeticOverflow)?,
+        )
+        .ok_or(BoundError::ArithmeticOverflow)?;
     let remainder = ciphertext_modulus % plaintext_modulus;
-    let message_remainder = product_message_bound.checked_mul(remainder)
+    let message_remainder = product_message_bound
+        .checked_mul(remainder)
         .and_then(|v| v.checked_mul(2))
         .ok_or(BoundError::ArithmeticOverflow)?;
-    let lhs = scaled_error.checked_add(message_remainder)
+    let lhs = scaled_error
+        .checked_add(message_remainder)
         .ok_or(BoundError::ArithmeticOverflow)?;
     Ok(CenteredComponentMarginReport {
         pre_rounding_error_bound: pre_rounding,
@@ -504,7 +542,8 @@ mod tests {
             AbsBound::new(5),
             AbsBound::new(7),
             4,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(d0, AbsBound::new(40));
         assert_eq!(d1, AbsBound::new(116));
         assert_eq!(d2, AbsBound::new(84));
@@ -519,9 +558,7 @@ mod tests {
         // Floor term numerator t*Delta*r*M12=66; denominator Q*t=105.
         // ceil((408+66)/105)=5.
         assert_eq!(
-            super::bfv_multiplication_pre_rounding_error_bound(
-                2, 3, 35, 1, 1, 0, 0, 1,
-            ),
+            super::bfv_multiplication_pre_rounding_error_bound(2, 3, 35, 1, 1, 0, 0, 1,),
             Ok(5)
         );
     }
@@ -533,9 +570,7 @@ mod tests {
         // Since r=0, the plaintext quotient contribution is a multiple
         // of Q and vanishes in the phase modulo Q. ceil(34.25)=35.
         assert_eq!(
-            super::bfv_multiplication_pre_rounding_error_bound(
-                1, 2, 8, 2, 5, 3, 7, 0,
-            ),
+            super::bfv_multiplication_pre_rounding_error_bound(1, 2, 8, 2, 5, 3, 7, 0,),
             Ok(35)
         );
     }
@@ -543,15 +578,11 @@ mod tests {
     #[test]
     fn multiplication_pre_rounding_bound_rejects_invalid_moduli() {
         assert_eq!(
-            super::bfv_multiplication_pre_rounding_error_bound(
-                2, 1, 35, 1, 1, 0, 0, 1,
-            ),
+            super::bfv_multiplication_pre_rounding_error_bound(2, 1, 35, 1, 1, 0, 0, 1,),
             Err(BoundError::InvalidModulus)
         );
         assert_eq!(
-            super::bfv_multiplication_pre_rounding_error_bound(
-                2, 35, 3, 1, 1, 0, 0, 1,
-            ),
+            super::bfv_multiplication_pre_rounding_error_bound(2, 35, 3, 1, 1, 0, 0, 1,),
             Err(BoundError::InvalidModulus)
         );
     }
@@ -559,9 +590,7 @@ mod tests {
     #[test]
     fn multiplication_pre_rounding_bound_rejects_overflow() {
         assert_eq!(
-            super::bfv_multiplication_pre_rounding_error_bound(
-                2, 3, 35, u128::MAX, 1, 1, 1, 1,
-            ),
+            super::bfv_multiplication_pre_rounding_error_bound(2, 3, 35, u128::MAX, 1, 1, 1, 1,),
             Err(BoundError::ArithmeticOverflow)
         );
     }
@@ -570,11 +599,7 @@ mod tests {
     fn phase_lift_bound_is_zero_when_both_lift_quotients_are_zero() {
         // N=2,t=3,Q=35,Delta=11,S=1. Both lift numerators are < Q.
         assert_eq!(
-            super::bfv_phase_lift_error_bound(
-                2, 3, 35, 1,
-                1, 1, 0, 0,
-                1, 1, 0, 0,
-            ),
+            super::bfv_phase_lift_error_bound(2, 3, 35, 1, 1, 1, 0, 0, 1, 1, 0, 0,),
             Ok(0)
         );
     }
@@ -586,11 +611,7 @@ mod tests {
         // Input 2: B0=1,B1=15,M=1,E=0 => Z2=floor((1+90+11)/35)=2.
         // E_lift = 3*2*(1*11 + 2*11 + 35*1*2) = 618.
         assert_eq!(
-            super::bfv_phase_lift_error_bound(
-                2, 3, 35, 3,
-                17, 2, 1, 0,
-                1, 15, 1, 0,
-            ),
+            super::bfv_phase_lift_error_bound(2, 3, 35, 3, 17, 2, 1, 0, 1, 15, 1, 0,),
             Ok(618)
         );
     }
@@ -598,14 +619,8 @@ mod tests {
     #[test]
     fn centered_component_fallback_matches_explicit_half_modulus_bounds() {
         let automatic =
-            super::bfv_phase_lift_error_bound_for_centered_components(
-                2, 3, 35, 3, 1, 0, 1, 0,
-            );
-        let explicit = super::bfv_phase_lift_error_bound(
-            2, 3, 35, 3,
-            17, 17, 1, 0,
-            17, 17, 1, 0,
-        );
+            super::bfv_phase_lift_error_bound_for_centered_components(2, 3, 35, 3, 1, 0, 1, 0);
+        let explicit = super::bfv_phase_lift_error_bound(2, 3, 35, 3, 17, 17, 1, 0, 17, 17, 1, 0);
         assert_eq!(automatic, explicit);
         assert_eq!(automatic, Ok(2286));
     }
@@ -613,21 +628,15 @@ mod tests {
     #[test]
     fn phase_lift_bound_rejects_invalid_moduli_and_dimension() {
         assert_eq!(
-            super::bfv_phase_lift_error_bound(
-                0, 3, 35, 1, 1, 1, 1, 0, 1, 1, 1, 0,
-            ),
+            super::bfv_phase_lift_error_bound(0, 3, 35, 1, 1, 1, 1, 0, 1, 1, 1, 0,),
             Err(BoundError::ZeroRingDimension)
         );
         assert_eq!(
-            super::bfv_phase_lift_error_bound(
-                2, 1, 35, 1, 1, 1, 1, 0, 1, 1, 1, 0,
-            ),
+            super::bfv_phase_lift_error_bound(2, 1, 35, 1, 1, 1, 1, 0, 1, 1, 1, 0,),
             Err(BoundError::InvalidModulus)
         );
         assert_eq!(
-            super::bfv_phase_lift_error_bound(
-                2, 35, 3, 1, 1, 1, 1, 0, 1, 1, 1, 0,
-            ),
+            super::bfv_phase_lift_error_bound(2, 35, 3, 1, 1, 1, 1, 0, 1, 1, 1, 0,),
             Err(BoundError::InvalidModulus)
         );
     }
@@ -635,11 +644,7 @@ mod tests {
     #[test]
     fn phase_lift_bound_detects_arithmetic_overflow() {
         assert_eq!(
-            super::bfv_phase_lift_error_bound(
-                2, 3, 35, u128::MAX,
-                1, 1, 1, 0,
-                1, 1, 1, 0,
-            ),
+            super::bfv_phase_lift_error_bound(2, 3, 35, u128::MAX, 1, 1, 1, 0, 1, 1, 1, 0,),
             Err(BoundError::ArithmeticOverflow)
         );
     }
@@ -683,18 +688,16 @@ mod tests {
     #[test]
     fn strict_decoding_margin_rejects_overflow() {
         assert_eq!(
-            super::strict_tensor_decoding_margin_holds(
-                2, u128::MAX, 0, 1, 3, 25, 1,
-            ),
+            super::strict_tensor_decoding_margin_holds(2, u128::MAX, 0, 1, 3, 25, 1,),
             Err(BoundError::ArithmeticOverflow)
         );
     }
 
     #[test]
     fn centered_component_margin_report_includes_phase_lift() {
-        let report = super::bfv_multiplication_margin_with_centered_components(
-            2, 3, 3, 35, 1, 1, 0, 0, 1,
-        ).unwrap();
+        let report =
+            super::bfv_multiplication_margin_with_centered_components(2, 3, 3, 35, 1, 1, 0, 0, 1)
+                .unwrap();
         assert_eq!(report.pre_rounding_error_bound, 5);
         assert_eq!(report.phase_lift_error_bound, 2286);
         assert_eq!(report.combined_pre_rounding_error_bound, 2291);
@@ -705,9 +708,9 @@ mod tests {
 
     #[test]
     fn centered_component_margin_report_accepts_a_zero_secret_toy_case() {
-        let report = super::bfv_multiplication_margin_with_centered_components(
-            1, 0, 2, 1000, 0, 0, 0, 0, 0,
-        ).unwrap();
+        let report =
+            super::bfv_multiplication_margin_with_centered_components(1, 0, 2, 1000, 0, 0, 0, 0, 0)
+                .unwrap();
         assert_eq!(report.phase_lift_error_bound, 0);
         assert!(report.holds);
         assert_eq!(report.doubled_margin_lhs, 2);
@@ -718,9 +721,7 @@ mod tests {
     fn integrated_multiplication_margin_accepts_a_valid_positive_margin() {
         // Zero message/error bounds isolate the rounding term; Q=8,t=2,S=0.
         assert_eq!(
-            super::bfv_multiplication_decoding_margin_holds(
-                1, 0, 2, 8, 0, 0, 0, 0, 0,
-            ),
+            super::bfv_multiplication_decoding_margin_holds(1, 0, 2, 8, 0, 0, 0, 0, 0,),
             Ok(true)
         );
     }
@@ -730,9 +731,7 @@ mod tests {
         // Q=t=2 gives Delta=1,r=0. With N=1,S=0 and all
         // message/error bounds zero, doubled lhs equals Q exactly.
         assert_eq!(
-            super::bfv_multiplication_decoding_margin_holds(
-                1, 0, 2, 2, 0, 0, 0, 0, 0,
-            ),
+            super::bfv_multiplication_decoding_margin_holds(1, 0, 2, 2, 0, 0, 0, 0, 0,),
             Ok(false)
         );
     }
@@ -740,9 +739,7 @@ mod tests {
     #[test]
     fn integrated_multiplication_margin_propagates_invalid_moduli() {
         assert_eq!(
-            super::bfv_multiplication_decoding_margin_holds(
-                1, 0, 3, 2, 0, 0, 0, 0, 0,
-            ),
+            super::bfv_multiplication_decoding_margin_holds(1, 0, 3, 2, 0, 0, 0, 0, 0,),
             Err(BoundError::InvalidModulus)
         );
     }
@@ -750,9 +747,7 @@ mod tests {
     #[test]
     fn integrated_multiplication_margin_propagates_overflow() {
         assert_eq!(
-            super::bfv_multiplication_decoding_margin_holds(
-                1, u128::MAX, 2, 8, 0, 0, 0, 0, 0,
-            ),
+            super::bfv_multiplication_decoding_margin_holds(1, u128::MAX, 2, 8, 0, 0, 0, 0, 0,),
             Err(BoundError::ArithmeticOverflow)
         );
     }

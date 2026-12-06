@@ -96,8 +96,8 @@ fn reconstruct_centered(
         }
         let x_mod = canonical.rem_u64(modulus).expect("positive modulus");
         let product_mod = product.rem_u64(modulus).expect("positive modulus");
-        let inverse = inverse_mod(product_mod, modulus)
-            .ok_or(BfvScaleRoundError::NonCoprimeCombinedBasis)?;
+        let inverse =
+            inverse_mod(product_mod, modulus).ok_or(BfvScaleRoundError::NonCoprimeCombinedBasis)?;
         let digit = mul_mod(sub_mod(residue, x_mod, modulus), inverse, modulus);
         let mut term = product.clone();
         term.mul_u64_assign(digit);
@@ -107,11 +107,15 @@ fn reconstruct_centered(
 
     // Center in [-floor(M/2), ceil(M/2)-1]. For even M, M/2 maps to -M/2.
     let mut threshold = product.clone();
-    threshold.sub_assign(&BigUint32::from_u64(1)).expect("positive product");
+    threshold
+        .sub_assign(&BigUint32::from_u64(1))
+        .expect("positive product");
     threshold.div2_assign();
     if canonical.cmp_mag(&threshold) == Ordering::Greater {
         let mut magnitude = product;
-        magnitude.sub_assign(&canonical).expect("canonical value is below product");
+        magnitude
+            .sub_assign(&canonical)
+            .expect("canonical value is below product");
         Ok((true, magnitude))
     } else {
         Ok((false, canonical))
@@ -120,7 +124,11 @@ fn reconstruct_centered(
 
 fn encode_signed_magnitude(negative: bool, magnitude: &BigUint32, modulus: u64) -> u64 {
     let residue = magnitude.rem_u64(modulus).expect("positive modulus");
-    if negative && residue != 0 { modulus - residue } else { residue }
+    if negative && residue != 0 {
+        modulus - residue
+    } else {
+        residue
+    }
 }
 
 /// Apply exact BFV coefficient scale-and-round to one tensor component.
@@ -169,7 +177,8 @@ pub fn exact_bfv_scale_round_component(
         return Err(BfvScaleRoundError::InsufficientTensorLiftRange);
     }
 
-    let scale_factor = plaintext_modulus.checked_mul(n)
+    let scale_factor = plaintext_modulus
+        .checked_mul(n)
         .ok_or(BfvScaleRoundError::DimensionOverflow)?;
     let mut required_p = q_product.clone();
     required_p.mul_u64_assign(scale_factor);
@@ -200,8 +209,7 @@ pub fn exact_bfv_scale_round_component(
 
         let mut numerator = magnitude.clone();
         numerator.mul_u64_assign(plaintext_modulus);
-        let (mut quotient, remainder) = numerator.div_rem(&q_product)
-            .expect("Q is positive");
+        let (mut quotient, remainder) = numerator.div_rem(&q_product).expect("Q is positive");
 
         // Round x=t*d/Q as floor(x+1/2). Positive ties increment; negative ties do not.
         // This rule satisfies R(x+n)=R(x)+n for every integer n.
@@ -234,27 +242,38 @@ mod tests {
     use super::{exact_bfv_scale_round_component, BfvScaleRoundError};
 
     fn encode(values: &[i128], basis: &[u64]) -> Vec<Vec<u64>> {
-        basis.iter().map(|&m| {
-            values.iter().map(|&x| x.rem_euclid(m as i128) as u64).collect()
-        }).collect()
+        basis
+            .iter()
+            .map(|&m| {
+                values
+                    .iter()
+                    .map(|&x| x.rem_euclid(m as i128) as u64)
+                    .collect()
+            })
+            .collect()
     }
 
     fn expected(values: &[i128], q: u64, t: u64) -> Vec<i128> {
-        values.iter().map(|&x| {
-            let numerator = x * t as i128;
-            let divisor = q as i128;
-            let floor = numerator.div_euclid(divisor);
-            let remainder = numerator.rem_euclid(divisor);
-            floor + if 2 * remainder >= divisor { 1 } else { 0 }
-        }).collect()
+        values
+            .iter()
+            .map(|&x| {
+                let numerator = x * t as i128;
+                let divisor = q as i128;
+                let floor = numerator.div_euclid(divisor);
+                let remainder = numerator.rem_euclid(divisor);
+                floor + if 2 * remainder >= divisor { 1 } else { 0 }
+            })
+            .collect()
     }
 
     fn assert_q_residues(actual: &[Vec<u64>], values: &[i128], q: &[u64], t: u64) {
         let q_product: u64 = q.iter().product();
         let want = expected(values, q_product, t);
         for (limb_index, &modulus) in q.iter().enumerate() {
-            let residues: Vec<u64> = want.iter()
-                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            let residues: Vec<u64> = want
+                .iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64)
+                .collect();
             assert_eq!(actual[limb_index], residues);
         }
     }
@@ -264,9 +283,8 @@ mod tests {
         let q = [5, 7];
         let p = [13, 17];
         let d = [-122, -35];
-        let got = exact_bfv_scale_round_component(
-            &encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2
-        ).unwrap();
+        let got = exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2)
+            .unwrap();
         assert_q_residues(&got, &d, &q, 3);
     }
 
@@ -275,15 +293,16 @@ mod tests {
         let q = [2, 7];
         let p = [3, 5, 11, 13];
         let d = [-3, -1, 1, 3];
-        let got = exact_bfv_scale_round_component(
-            &encode(&d, &q), &encode(&d, &p), &q, &p, 7, 4
-        ).unwrap();
+        let got = exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 7, 4)
+            .unwrap();
         assert_q_residues(&got, &d, &q, 7);
         // floor(x+1/2): [-1.5, -0.5, 0.5, 1.5] -> [-1, 0, 1, 2].
         let expected = [-1i128, 0, 1, 2];
         for (limb_index, &modulus) in q.iter().enumerate() {
-            let residues: Vec<u64> = expected.iter()
-                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            let residues: Vec<u64> = expected
+                .iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64)
+                .collect();
             assert_eq!(got[limb_index], residues);
         }
     }
@@ -294,9 +313,7 @@ mod tests {
         let p = [13, 17];
         let d = [1, 0];
         assert_eq!(
-            exact_bfv_scale_round_component(
-                &encode(&d, &q), &encode(&d, &p), &q, &p, 4, 2
-            ),
+            exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 4, 2),
             Err(BfvScaleRoundError::InsufficientScaleRange)
         );
     }
@@ -309,9 +326,7 @@ mod tests {
         let mut q_residues = encode(&d, &q);
         q_residues[0][0] = 5;
         assert_eq!(
-            exact_bfv_scale_round_component(
-                &q_residues, &encode(&d, &p), &q, &p, 3, 2
-            ),
+            exact_bfv_scale_round_component(&q_residues, &encode(&d, &p), &q, &p, 3, 2),
             Err(BfvScaleRoundError::NonCanonicalResidue)
         );
     }
@@ -322,9 +337,7 @@ mod tests {
         let p = [13, 17];
         let d = [1300, 0];
         assert_eq!(
-            exact_bfv_scale_round_component(
-                &encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2
-            ),
+            exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2),
             Err(BfvScaleRoundError::CoefficientOutsideTensorBound)
         );
     }
@@ -335,9 +348,7 @@ mod tests {
         let p = [13, 5];
         let d = [1, 0];
         assert_eq!(
-            exact_bfv_scale_round_component(
-                &encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2
-            ),
+            exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 3, 2),
             Err(BfvScaleRoundError::NonCoprimeCombinedBasis)
         );
     }
@@ -350,21 +361,28 @@ mod tests {
         let base = [-5i128, 5];
         let shift = 10i128; // A Q-lift shift changes t*d/Q by exactly t=3.
         let shifted: Vec<i128> = base.iter().map(|&x| x + shift).collect();
-        let base_out = exact_bfv_scale_round_component(
-            &encode(&base, &q), &encode(&base, &p), &q, &p, 3, 2
-        ).unwrap();
+        let base_out =
+            exact_bfv_scale_round_component(&encode(&base, &q), &encode(&base, &p), &q, &p, 3, 2)
+                .unwrap();
         let shifted_out = exact_bfv_scale_round_component(
-            &encode(&shifted, &q), &encode(&shifted, &p), &q, &p, 3, 2
-        ).unwrap();
+            &encode(&shifted, &q),
+            &encode(&shifted, &p),
+            &q,
+            &p,
+            3,
+            2,
+        )
+        .unwrap();
         // floor(-1.5+0.5)=-1 and floor(1.5+0.5)=2.
         let expected_base = [-1i128, 2];
         for (limb_index, &modulus) in q.iter().enumerate() {
-            let base_residues: Vec<u64> = expected_base.iter()
-                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            let base_residues: Vec<u64> = expected_base
+                .iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64)
+                .collect();
             assert_eq!(base_out[limb_index], base_residues);
             for i in 0..base.len() {
-                let expected_shifted = (base_out[limb_index][i] as u128
-                    + 3u128) % modulus as u128;
+                let expected_shifted = (base_out[limb_index][i] as u128 + 3u128) % modulus as u128;
                 assert_eq!(shifted_out[limb_index][i], expected_shifted as u64);
             }
         }

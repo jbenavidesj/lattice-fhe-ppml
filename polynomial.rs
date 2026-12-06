@@ -155,10 +155,7 @@ mod tests {
 
         assert_eq!(a.add(&b), Err(PolynomialError::LengthMismatch));
         assert_eq!(a.sub(&b), Err(PolynomialError::LengthMismatch));
-        assert_eq!(
-            a.negacyclic_mul(&b),
-            Err(PolynomialError::LengthMismatch)
-        );
+        assert_eq!(a.negacyclic_mul(&b), Err(PolynomialError::LengthMismatch));
     }
 
     #[test]
@@ -166,10 +163,7 @@ mod tests {
         let large = Polynomial::new(vec![i128::MAX, 0]).unwrap();
         let two = Polynomial::new(vec![2, 0]).unwrap();
 
-        assert_eq!(
-            large.add(&two),
-            Err(PolynomialError::ArithmeticOverflow)
-        );
+        assert_eq!(large.add(&two), Err(PolynomialError::ArithmeticOverflow));
         assert_eq!(
             large.negacyclic_mul(&two),
             Err(PolynomialError::ArithmeticOverflow)

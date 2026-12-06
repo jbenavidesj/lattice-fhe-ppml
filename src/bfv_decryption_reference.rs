@@ -57,7 +57,10 @@ fn mul_poly_mod(a: &[u64], b: &[u64], q: u64) -> Result<Vec<u64>, BfvDecryptionE
 }
 
 fn secret_residues(secret: &[i64], q: u64) -> Vec<u64> {
-    secret.iter().map(|&x| x.rem_euclid(q as i64) as u64).collect()
+    secret
+        .iter()
+        .map(|&x| x.rem_euclid(q as i64) as u64)
+        .collect()
 }
 
 fn add_assign_mod(dst: &mut [u64], src: &[u64], q: u64) {
@@ -76,7 +79,8 @@ fn decode_phase(phase: &[u64], q: u64, t: u64) -> Result<Vec<u64>, BfvDecryption
         } else {
             residue as i128
         };
-        let numerator = centered.checked_mul(t_i)
+        let numerator = centered
+            .checked_mul(t_i)
             .ok_or(BfvDecryptionError::ArithmeticOverflow)?;
         let floor = numerator.div_euclid(q_i);
         let remainder = numerator.rem_euclid(q_i);
@@ -88,7 +92,11 @@ fn decode_phase(phase: &[u64], q: u64, t: u64) -> Result<Vec<u64>, BfvDecryption
 
 /// Decrypt a two-component BFV ciphertext in R_Q and return coefficients mod t.
 pub fn decrypt_two_component(
-    c0: &[u64], c1: &[u64], secret: &[i64], q: u64, t: u64,
+    c0: &[u64],
+    c1: &[u64],
+    secret: &[i64],
+    q: u64,
+    t: u64,
 ) -> Result<Vec<u64>, BfvDecryptionError> {
     validate(q, t, &[c0, c1], secret)?;
     let s = secret_residues(secret, q);
@@ -100,7 +108,12 @@ pub fn decrypt_two_component(
 
 /// Decrypt a three-component tensor ciphertext in R_Q using c0+c1*s+c2*s^2.
 pub fn decrypt_three_component(
-    c0: &[u64], c1: &[u64], c2: &[u64], secret: &[i64], q: u64, t: u64,
+    c0: &[u64],
+    c1: &[u64],
+    c2: &[u64],
+    secret: &[i64],
+    q: u64,
+    t: u64,
 ) -> Result<Vec<u64>, BfvDecryptionError> {
     validate(q, t, &[c0, c1, c2], secret)?;
     let s = secret_residues(secret, q);
@@ -130,14 +143,21 @@ mod tests {
     }
 
     fn decode_oracle(phase: &[i128], q: i128, t: i128) -> Vec<u64> {
-        phase.iter().map(|&x| {
-            let r = x.rem_euclid(q);
-            let centered = if r > (q - 1) / 2 { r - q } else { r };
-            let numerator = centered * t;
-            let rounded = numerator.div_euclid(q)
-                + if 2 * numerator.rem_euclid(q) >= q { 1 } else { 0 };
-            rounded.rem_euclid(t) as u64
-        }).collect()
+        phase
+            .iter()
+            .map(|&x| {
+                let r = x.rem_euclid(q);
+                let centered = if r > (q - 1) / 2 { r - q } else { r };
+                let numerator = centered * t;
+                let rounded = numerator.div_euclid(q)
+                    + if 2 * numerator.rem_euclid(q) >= q {
+                        1
+                    } else {
+                        0
+                    };
+                rounded.rem_euclid(t) as u64
+            })
+            .collect()
     }
 
     fn encode(x: &[i128], q: u64) -> Vec<u64> {
@@ -154,11 +174,13 @@ mod tests {
         let phase = {
             let mut x = c0.to_vec();
             let prod = negacyclic(&c1, &s);
-            for i in 0..x.len() { x[i] += prod[i]; }
+            for i in 0..x.len() {
+                x[i] += prod[i];
+            }
             x
         };
-        let got = decrypt_two_component(&encode(&c0, q), &encode(&c1, q),
-            &[1, -1, 2, 0], q, t).unwrap();
+        let got =
+            decrypt_two_component(&encode(&c0, q), &encode(&c1, q), &[1, -1, 2, 0], q, t).unwrap();
         assert_eq!(got, decode_oracle(&phase, q as i128, t as i128));
     }
 
@@ -174,35 +196,66 @@ mod tests {
         let c1s = negacyclic(&c1, &s);
         let c2s2 = negacyclic(&c2, &s2);
         let mut phase = c0.to_vec();
-        for i in 0..phase.len() { phase[i] += c1s[i] + c2s2[i]; }
-        let got = decrypt_three_component(&encode(&c0, q), &encode(&c1, q),
-            &encode(&c2, q), &[1, -1, 2, 0], q, t).unwrap();
+        for i in 0..phase.len() {
+            phase[i] += c1s[i] + c2s2[i];
+        }
+        let got = decrypt_three_component(
+            &encode(&c0, q),
+            &encode(&c1, q),
+            &encode(&c2, q),
+            &[1, -1, 2, 0],
+            q,
+            t,
+        )
+        .unwrap();
         assert_eq!(got, decode_oracle(&phase, q as i128, t as i128));
     }
 
     #[test]
     fn three_component_zero_secret_reduces_to_c0() {
-        let got = decrypt_three_component(&[0, 1, 2, 3], &[4, 5, 6, 7],
-            &[8, 9, 10, 11], &[0, 0, 0, 0], 257, 17).unwrap();
+        let got = decrypt_three_component(
+            &[0, 1, 2, 3],
+            &[4, 5, 6, 7],
+            &[8, 9, 10, 11],
+            &[0, 0, 0, 0],
+            257,
+            17,
+        )
+        .unwrap();
         assert_eq!(got, decode_oracle(&[0, 1, 2, 3], 257, 17));
     }
 
     #[test]
     fn rejects_invalid_shapes_and_moduli() {
-        assert_eq!(decrypt_two_component(&[1], &[1, 2], &[1], 17, 3),
-            Err(BfvDecryptionError::DimensionMismatch));
-        assert_eq!(decrypt_two_component(&[1], &[1], &[1], 1, 3),
-            Err(BfvDecryptionError::InvalidCiphertextModulus));
-        assert_eq!(decrypt_two_component(&[1], &[1], &[1], 17, 1),
-            Err(BfvDecryptionError::InvalidPlaintextModulus));
-        assert_eq!(decrypt_two_component(&[], &[], &[], 17, 3),
-            Err(BfvDecryptionError::EmptyPolynomial));
+        assert_eq!(
+            decrypt_two_component(&[1], &[1, 2], &[1], 17, 3),
+            Err(BfvDecryptionError::DimensionMismatch)
+        );
+        assert_eq!(
+            decrypt_two_component(&[1], &[1], &[1], 1, 3),
+            Err(BfvDecryptionError::InvalidCiphertextModulus)
+        );
+        assert_eq!(
+            decrypt_two_component(&[1], &[1], &[1], 17, 1),
+            Err(BfvDecryptionError::InvalidPlaintextModulus)
+        );
+        assert_eq!(
+            decrypt_two_component(&[], &[], &[], 17, 3),
+            Err(BfvDecryptionError::EmptyPolynomial)
+        );
     }
 
     #[test]
     fn negacyclic_secret_square_wraps_with_negative_sign() {
-        let got = decrypt_three_component(&[0, 0, 0, 0], &[0, 0, 0, 0],
-            &[1, 0, 0, 0], &[0, 0, 0, 2], 257, 17).unwrap();
+        let got = decrypt_three_component(
+            &[0, 0, 0, 0],
+            &[0, 0, 0, 0],
+            &[1, 0, 0, 0],
+            &[0, 0, 0, 2],
+            257,
+            17,
+        )
+        .unwrap();
         // s=2X^3, s^2=-4X^2 in Z[X]/(X^4+1); phase=-4X^2.
         assert_eq!(got, decode_oracle(&[0, 0, -4, 0], 257, 17));
     }

@@ -107,9 +107,11 @@ mod tests {
             let max_z = (q128 - 1) * (q128 - 1);
             let mut values = vec![0, 1, q128 - 1, q128, q128 + 1, max_z];
             for j in 0..=16u128 {
-                for base in [q128, 2 * q128, 3 * q128, (1u128 << w), (1u128 << (2*w))] {
+                for base in [q128, 2 * q128, 3 * q128, (1u128 << w), (1u128 << (2 * w))] {
                     for z in [base.saturating_sub(j), base + j] {
-                        if z <= max_z { values.push(z); }
+                        if z <= max_z {
+                            values.push(z);
+                        }
                     }
                 }
             }

@@ -134,11 +134,11 @@ mod tests {
         let b = [q - 3, q - 4];
         let got = negacyclic_tensor_product_mod(&a, &b, q).unwrap();
         let q128 = q as u128;
-        let c0 = (((a[0] as u128 * b[0] as u128) % q128)
-            + q128
-            - ((a[1] as u128 * b[1] as u128) % q128)) % q128;
-        let c1 = (((a[0] as u128 * b[1] as u128) % q128)
-            + ((a[1] as u128 * b[0] as u128) % q128)) % q128;
+        let c0 = (((a[0] as u128 * b[0] as u128) % q128) + q128
+            - ((a[1] as u128 * b[1] as u128) % q128))
+            % q128;
+        let c1 = (((a[0] as u128 * b[1] as u128) % q128) + ((a[1] as u128 * b[0] as u128) % q128))
+            % q128;
         assert_eq!(got, vec![c0 as u64, c1 as u64]);
     }
 
