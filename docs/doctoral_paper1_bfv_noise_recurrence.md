@@ -68,7 +68,16 @@ Subtraction has the same absolute bound:
 E_{-}\leq E_1+E_2.
 \]
 
-If the plaintext sum or difference is reduced to a chosen centered representative modulo \(t\), the corresponding multiple of \(t\Delta\) must be accounted for modulo \(Q\), including the discrepancy \(Q-t\Delta=r\). It must not silently be treated as an exact identity unless \(r=0\) or the exact lift relation proves it harmless under the decoding convention.
+If the plaintext sum or difference is reduced coefficientwise to a chosen centered representative, write
+\\[
+m_1\\pm m_2=m_{\\pm}+t\\ell_{\\pm},
+\\]
+where \\(\\ell_{\\pm}\\) is the integer quotient polynomial. Since \\(t\\Delta=Q-r\\), the phase relative to \\(\\Delta m_{\\pm}\\), modulo \\(Q\\), includes the deterministic correction \\(-r\\ell_{\\pm}\\). Thus a valid bound is
+\\[
+E_{\\pm}\\leq E_1+E_2+rL_{\\pm},\\qquad
+L_{\\pm}\\geq\\|\\ell_{\\pm}\\|_\\infty.
+\\]
+The quotient bound must be derived from the supported message domain. Omitting this term is justified only when the quotient is zero, \\(r=0\\), or a separate exact argument absorbs it.
 
 ## 4. Raw tensor product before scale-and-round
 
@@ -113,19 +122,34 @@ Set \(\alpha=t/Q\). The deterministic discrepancy between the scaled message pro
 \[
 \eta=\alpha\Delta^2m_1m_2-\Delta m_{12}.
 \]
-Using \(Q=t\Delta+r\), equivalently
-\[
-\eta=-\frac{\Delta r}{Q}m_{12}
-+\left(\frac{t^2\Delta^2}{Q}-\Delta t\right)k
-+\left(\frac{t^2\Delta^2}{Q}\right)k
-\]
-is not a useful simplification; the implementation and proof should retain the defining exact expression for \(\eta\), or simplify it algebraically with care. In particular, do not assume \(t\Delta=Q\), and do not discard the plaintext quotient \(k\). The coefficient bound \(E_\eta=\|\eta\|_\infty\) must be derived from the declared message domain and quotient range.
+Using \\(Q=t\\Delta+r\\), simplify the exact expression algebraically:
+\\[
+\\boxed{\\eta=-\\frac{\\Delta r}{Q}m_{12}
++\\frac{t^2\\Delta^2}{Q}k.}
+\\]
+This identity retains both the floor-scale remainder and plaintext modular reduction. It must not be replaced by \\(\\eta=0\\) unless the relevant terms are proved to vanish.
 
-For clarity, the exact expression to use in code and proof is
-\[
-\boxed{\eta=\frac{t\Delta^2}{Q}(m_{12}+tk)-\Delta m_{12}.}
-\]
-This explicitly exposes both the floor-scale remainder and plaintext modular reduction.
+A computable conservative bound follows from message bounds. Suppose
+\\[
+\\|m_i\\|_\\infty\\leq M_i,\\qquad
+\\|m_{12}\\|_\\infty\\leq M_{12}.
+\\]
+The negacyclic product inequality gives
+\\[
+\\|m_1m_2\\|_\\infty\\leq NM_1M_2.
+\\]
+Since \\(tk=m_1m_2-m_{12}\\), it follows that
+\\[
+\\|k\\|_\\infty\\leq K:=
+\\frac{NM_1M_2+M_{12}}{t}.
+\\]
+The right-hand side need not be integral; it is an upper bound for the integer quotient coefficients. Consequently,
+\\[
+\\boxed{E_\\eta\\leq
+\\frac{\\Delta r}{Q}M_{12}
++\\frac{t^2\\Delta^2}{Q}K.}
+\\]
+For the full centered plaintext interval, choose \\(M_{12}\\) according to the explicitly declared even/odd-`t` representative convention (for the usual centered interval, \\(M_{12}\\leq\\lfloor t/2\\rfloor\\)). A tighter quotient bound may be substituted only after proof.
 
 ## 6. Componentwise scale-and-round and its error
 
