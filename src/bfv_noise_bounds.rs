@@ -78,6 +78,89 @@ pub fn twice_weighted_tensor_rounding_bound(
         .ok_or(BoundError::ArithmeticOverflow)
 }
 
+/// Derives a conservative integer upper bound for the non-rounding
+/// phase error of one BFV ciphertext-ciphertext multiplication.
+///
+/// The returned value is ceil(E_pre), where
+///
+/// E_pre <= (t*C + Delta*r*M12 + t*Delta^2*K_num) / Q,
+/// C = N*Delta*(M1*E2 + M2*E1) + N*E1*E2,
+/// K_num = N*M1*M2 + M12,
+/// Delta = floor(Q/t), r = Q mod t.
+///
+/// This combines the scaled phase cross-terms and the exact plaintext
+/// product/floor-scale discrepancy bound. It assumes exact Q/P tensor
+/// reconstruction, no approximate base-extension error, and the centered
+/// plaintext quotient relation documented in
+/// docs/doctoral_paper1_bfv_noise_recurrence.md.
+pub fn bfv_multiplication_pre_rounding_error_bound(
+    ring_dimension: usize,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    message_bound_1: u128,
+    message_bound_2: u128,
+    phase_error_bound_1: u128,
+    phase_error_bound_2: u128,
+    product_message_bound: u128,
+) -> Result<u128, BoundError> {
+    if ring_dimension == 0 {
+        return Err(BoundError::ZeroRingDimension);
+    }
+    if plaintext_modulus < 2 || ciphertext_modulus < 2 {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let n = u128::try_from(ring_dimension)
+        .map_err(|_| BoundError::DimensionOverflow)?;
+    let delta = ciphertext_modulus / plaintext_modulus;
+    let r = ciphertext_modulus % plaintext_modulus;
+
+    let cross_messages = message_bound_1
+        .checked_mul(phase_error_bound_2)
+        .and_then(|v| {
+            message_bound_2.checked_mul(phase_error_bound_1)
+                .and_then(|w| v.checked_add(w))
+        })
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_cross = delta.checked_mul(cross_messages)
+        .and_then(|v| v.checked_mul(n))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let error_product = phase_error_bound_1
+        .checked_mul(phase_error_bound_2)
+        .and_then(|v| v.checked_mul(n))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let c = scaled_cross.checked_add(error_product)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let k_num = n.checked_mul(message_bound_1)
+        .and_then(|v| v.checked_mul(message_bound_2))
+        .and_then(|v| v.checked_add(product_message_bound))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let scaled_cross_numerator = plaintext_modulus.checked_mul(c)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let floor_scale_numerator = delta.checked_mul(r)
+        .and_then(|v| v.checked_mul(product_message_bound))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let quotient_numerator = plaintext_modulus.checked_mul(delta)
+        .and_then(|v| v.checked_mul(delta))
+        .and_then(|v| v.checked_mul(k_num))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let numerator = scaled_cross_numerator
+        .checked_add(floor_scale_numerator)
+        .and_then(|v| v.checked_add(quotient_numerator))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let quotient = numerator / ciphertext_modulus;
+    let remainder = numerator % ciphertext_modulus;
+    if remainder == 0 {
+        Ok(quotient)
+    } else {
+        quotient.checked_add(1).ok_or(BoundError::ArithmeticOverflow)
+    }
+}
+
 /// Checks the strict BFV decoding margin without floating-point arithmetic.
 ///
 /// Inputs are integer upper bounds with the convention:
@@ -183,6 +266,51 @@ mod tests {
         assert_eq!(d0, AbsBound::new(40));
         assert_eq!(d1, AbsBound::new(116));
         assert_eq!(d2, AbsBound::new(84));
+    }
+
+    #[test]
+    fn multiplication_pre_rounding_bound_matches_exact_rational_ceiling() {
+        // N=2, t=3, Q=35, M1=M2=M12=1, E1=E2=0.
+        // Numerator = Delta*r*M12 + t*Delta^2*(N*M1*M2+M12)
+        //           = 22 + 3*121*3 = 1111; ceil(1111/35)=32.
+        assert_eq!(
+            super::bfv_multiplication_pre_rounding_error_bound(
+                2, 3, 35, 1, 1, 0, 0, 1,
+            ),
+            Ok(32)
+        );
+    }
+
+    #[test]
+    fn multiplication_pre_rounding_bound_includes_phase_cross_terms() {
+        // N=1, t=2, Q=8 => Delta=4,r=0.
+        // C=4*(2*3+5*7)+2*3*7=174; t*C/Q=43.5, ceil=44.
+        assert_eq!(
+            super::bfv_multiplication_pre_rounding_error_bound(
+                1, 2, 8, 2, 5, 3, 7, 0,
+            ),
+            Ok(44)
+        );
+    }
+
+    #[test]
+    fn multiplication_pre_rounding_bound_rejects_invalid_moduli() {
+        assert_eq!(
+            super::bfv_multiplication_pre_rounding_error_bound(
+                2, 1, 35, 1, 1, 0, 0, 1,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn multiplication_pre_rounding_bound_rejects_overflow() {
+        assert_eq!(
+            super::bfv_multiplication_pre_rounding_error_bound(
+                2, 3, 35, u128::MAX, 1, 1, 1, 1,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
     }
 
     #[test]
