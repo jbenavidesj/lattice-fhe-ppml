@@ -1,7 +1,7 @@
 //! Exact BFV coefficient scale-and-round reference for doctoral Paper 1.
 //!
 //! Reconstructs each centered integer tensor coefficient from its QP residues,
-//! computes round(t*d/Q) with integer arithmetic (ties away from zero), and
+//! computes round(t*d/Q) with integer arithmetic (ties toward positive infinity), and
 //! returns residues in Q. This is a correctness oracle, not an optimized RNS
 //! implementation or a complete BFV multiplication pipeline.
 
@@ -203,10 +203,14 @@ pub fn exact_bfv_scale_round_component(
         let (mut quotient, remainder) = numerator.div_rem(&q_product)
             .expect("Q is positive");
 
-        // Round |t*d|/Q to nearest; exact ties are rounded away from zero.
+        // Round x=t*d/Q as floor(x+1/2). Positive ties increment; negative ties do not.
+        // This rule satisfies R(x+n)=R(x)+n for every integer n.
         let mut twice_remainder = remainder;
         twice_remainder.mul_u64_assign(2);
-        if twice_remainder.cmp_mag(&q_product) != Ordering::Less {
+        let comparison = twice_remainder.cmp_mag(&q_product);
+        if (!negative && comparison != Ordering::Less)
+            || (negative && comparison == Ordering::Greater)
+        {
             quotient.add_assign(&BigUint32::from_u64(1));
         }
 
@@ -269,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn positive_and_negative_halfway_values_round_away_from_zero() {
+    fn half_ties_round_toward_positive_infinity() {
         let q = [2, 7];
         let p = [3, 5, 11, 13];
         let d = [-3, -1, 1, 3];
@@ -277,6 +281,13 @@ mod tests {
             &encode(&d, &q), &encode(&d, &p), &q, &p, 7, 4
         ).unwrap();
         assert_q_residues(&got, &d, &q, 7);
+        // floor(x+1/2): -1/2 -> 0 and +1/2 -> 1.
+        let expected = [0i128, 0, 1, 1];
+        for (limb_index, &modulus) in q.iter().enumerate() {
+            let residues: Vec<u64> = expected.iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            assert_eq!(got[limb_index], residues);
+        }
     }
 
     #[test]
@@ -331,5 +342,28 @@ mod tests {
             ),
             Err(BfvScaleRoundError::NonCoprimeCombinedBasis)
         );
+    }
+
+    #[test]
+    fn rounding_is_equivariant_under_integer_translations() {
+        let q = [5, 7];
+        let p = [13, 17];
+        let base = [-35, -18, -7, 0, 7, 18, 35];
+        let shift = 35i128;
+        let shifted: Vec<i128> = base.iter().map(|&x| x + shift).collect();
+        let base_out = exact_bfv_scale_round_component(
+            &encode(&base, &q), &encode(&base, &p), &q, &p, 3, base.len()
+        ).unwrap();
+        let shifted_out = exact_bfv_scale_round_component(
+            &encode(&shifted, &q), &encode(&shifted, &p), &q, &p, 3, shifted.len()
+        ).unwrap();
+        for (limb_index, &modulus) in q.iter().enumerate() {
+            for i in 0..base.len() {
+                let expected_shifted = (base_out[limb_index][i] as u128
+                    + (3u128 * (shift as u128)) % modulus as u128)
+                    % modulus as u128;
+                assert_eq!(shifted_out[limb_index][i], expected_shifted as u64);
+            }
+        }
     }
 }
