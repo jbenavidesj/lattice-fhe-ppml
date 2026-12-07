@@ -359,16 +359,14 @@ pub fn strict_tensor_decoding_margin_holds(
     Ok(lhs < ciphertext_modulus)
 }
 
-/// Computes the multiplication pre-rounding bound and checks the strict
-/// coefficientwise decoding margin using the same Q, t, and output-message
-/// bound. The pre-rounding bound is rounded upward to an integer before the
-/// doubled-integer margin test, so this composition is conservative.
+/// Computes the multiplication decoding margin using the universal
+/// centered-component phase-lift bound.
 ///
-/// This helper inherits all mathematical assumptions documented on
-/// `bfv_multiplication_pre_rounding_error_bound` and
-/// `strict_tensor_decoding_margin_holds`. A true result is a sufficient
-/// margin check for those supplied bounds, not a standalone BFV correctness
-/// or security proof.
+/// This helper includes the pre-rounding error, phase-lift error, and
+/// componentwise tensor-rounding contribution. A true result is sufficient
+/// only under the assumptions documented on
+/// `bfv_multiplication_margin_with_centered_components`; it is not a
+/// standalone BFV correctness or security proof.
 pub fn bfv_multiplication_decoding_margin_holds(
     ring_dimension: usize,
     secret_coefficient_bound: u128,
@@ -380,8 +378,9 @@ pub fn bfv_multiplication_decoding_margin_holds(
     phase_error_bound_2: u128,
     product_message_bound: u128,
 ) -> Result<bool, BoundError> {
-    let pre_rounding_error = bfv_multiplication_pre_rounding_error_bound(
+    bfv_multiplication_margin_with_centered_components(
         ring_dimension,
+        secret_coefficient_bound,
         plaintext_modulus,
         ciphertext_modulus,
         message_bound_1,
@@ -389,17 +388,8 @@ pub fn bfv_multiplication_decoding_margin_holds(
         phase_error_bound_1,
         phase_error_bound_2,
         product_message_bound,
-    )?;
-    let scale_remainder = ciphertext_modulus % plaintext_modulus;
-    strict_tensor_decoding_margin_holds(
-        ring_dimension,
-        secret_coefficient_bound,
-        pre_rounding_error,
-        product_message_bound,
-        plaintext_modulus,
-        ciphertext_modulus,
-        scale_remainder,
     )
+    .map(|report| report.holds)
 }
 
 /// Auditable result of a multiplication decoding-margin evaluation using
@@ -715,6 +705,22 @@ mod tests {
         assert!(report.holds);
         assert_eq!(report.doubled_margin_lhs, 2);
         assert_eq!(report.doubled_margin_rhs, 1000);
+    }
+
+    #[test]
+    fn integrated_multiplication_margin_includes_phase_lift() {
+        let report =
+            super::bfv_multiplication_margin_with_centered_components(2, 3, 3, 35, 1, 1, 0, 0, 1)
+                .unwrap();
+
+        assert!(report.pre_rounding_error_bound < report.doubled_margin_rhs);
+        assert!(report.phase_lift_error_bound > 0);
+        assert!(!report.holds);
+
+        assert_eq!(
+            super::bfv_multiplication_decoding_margin_holds(2, 3, 3, 35, 1, 1, 0, 0, 1,),
+            Ok(false)
+        );
     }
 
     #[test]
