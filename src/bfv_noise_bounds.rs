@@ -333,7 +333,10 @@ pub fn strict_tensor_decoding_margin_holds(
     if ring_dimension == 0 {
         return Err(BoundError::ZeroRingDimension);
     }
-    if plaintext_modulus < 2 || ciphertext_modulus < 2 || scale_remainder >= plaintext_modulus {
+    if plaintext_modulus < 2
+        || ciphertext_modulus < plaintext_modulus
+        || scale_remainder >= plaintext_modulus
+    {
         return Err(BoundError::InvalidModulus);
     }
 
@@ -671,6 +674,10 @@ mod tests {
         );
         assert_eq!(
             super::strict_tensor_decoding_margin_holds(2, 1, 0, 1, 3, 25, 3),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::strict_tensor_decoding_margin_holds(2, 1, 0, 1, 3, 2, 0),
             Err(BoundError::InvalidModulus)
         );
     }
