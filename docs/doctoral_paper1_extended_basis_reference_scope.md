@@ -46,7 +46,7 @@ The scaled coefficient is
 \[
 \widehat d_{j,k}=\left\lfloor\frac{t}{Q}d_{j,k}\right\rceil,
 \]
-using nearest-integer rounding with ties away from zero in this reference.
+using nearest-integer rounding with ties toward positive infinity in this reference.
 
 Since the rounding error is at most \(1/2\),
 \[

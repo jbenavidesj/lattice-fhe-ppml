@@ -138,7 +138,7 @@ fn encode_signed_magnitude(negative: bool, magnitude: &BigUint32, modulus: u64) 
 /// The caller must supply a tensor formed from centered Q-basis ciphertext
 /// components. The function verifies the sufficient range conditions
 /// P > N*Q and P > t*N*Q + 1, verifies |d| <= N*Q^2/2, reconstructs d
-/// exactly from QP, rounds t*d/Q to nearest (ties away from zero), and
+/// exactly from QP, rounds t*d/Q to nearest (ties toward positive infinity), and
 /// returns the result modulo each Q limb.
 ///
 /// This is a deliberately slow arbitrary-precision reference, not the
