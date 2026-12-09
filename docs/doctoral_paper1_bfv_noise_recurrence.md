@@ -55,6 +55,31 @@ For any supported ciphertext, the correctness analysis must bound the centered p
 
 Let the initial encryption error obey \(\|e_{\mathrm{enc}}\|_\infty\leq E_{\mathrm{enc}}\), as derived from the exact encryption equations and sampling supports. This document does not invent that value.
 
+For the public-key and encryption equations specified in
+`docs/bfv_construction_foundations.md`, the initial phase error is
+\[
+e_{\mathrm{enc}}=eu+e_1+e_2s.
+\]
+If the coefficientwise integer supports satisfy
+\[
+\|e\|_\infty\leq E_e,\quad
+\|u\|_\infty\leq E_u,\quad
+\|e_1\|_\infty\leq E_{e_1},\quad
+\|e_2\|_\infty\leq E_{e_2},\quad
+\|s\|_\infty\leq S,
+\]
+then the negacyclic product inequality gives the symbolic bound
+\[
+\boxed{
+E_{\mathrm{enc}}
+\leq
+N E_e E_u+E_{e_1}+N E_{e_2}S.
+}
+\]
+This is conditional on the stated coefficient supports and the selected
+integer representatives. No numerical values or probability claims are
+implied until the distributions and their supports are fixed.
+
 If ciphertexts encrypt centered representatives \(m_1,m_2\) with phase errors \(e_1,e_2\), componentwise addition gives the unwrapped phase
 \[
 \Delta(m_1+m_2)+(e_1+e_2).
@@ -168,14 +193,14 @@ The quotient depends on the exact polynomial multiplication and the chosen cente
 
 Set \(\alpha=t/Q\). The deterministic discrepancy between the scaled message product and the desired scaled plaintext is
 \[
-\eta=\alpha\Delta^2m_1m_2-\Delta m_{12}.
+\delta_{\mathrm{scale}}=\alpha\Delta^2m_1m_2-\Delta m_{12}.
 \]
 Using \\(Q=t\\Delta+r\\), simplify the exact expression algebraically:
 \\[
-\\boxed{\\eta=-\\frac{\\Delta r}{Q}m_{12}
+\\boxed{\\delta_{\mathrm{scale}}=-\\frac{\\Delta r}{Q}m_{12}
 +\\frac{t^2\\Delta^2}{Q}k.}
 \\]
-This identity retains both the floor-scale remainder and plaintext modular reduction. It must not be replaced by \\(\\eta=0\\) unless the relevant terms are proved to vanish.
+This identity retains both the floor-scale remainder and plaintext modular reduction. It must not be replaced by \\(\\delta_{\mathrm{scale}}=0\\) unless the relevant terms are proved to vanish.
 
 A computable conservative bound follows from message bounds. Suppose
 \\[
@@ -198,7 +223,7 @@ The right-hand side need not be integral; it is an upper bound for the integer q
 \\]
 The integer term \\(Qk\\) vanishes in the phase modulo \\(Q\\). Thus the quotient contribution must be reduced before taking an absolute bound; its residual coefficient is \\(-2r+r^2/Q\\). Consequently,
 \\[
-\\boxed{E_\\eta\\leq
+\\boxed{E_{\\delta_{\mathrm{scale}}}\\leq
 \\frac{\\Delta r}{Q}M_{12}
 +\\left(2r-\\frac{r^2}{Q}\\right)K.}
 \\]
@@ -257,9 +282,9 @@ The integer phase after tensor multiplication and componentwise scale-and-round 
 E_{\mathrm{mul}}
 \leq \frac{t}{Q}
 \left[N\Delta(M_1E_2+M_2E_1)+NE_1E_2\right]
-+E_\eta+E_{\mathrm{lift}}+E_{\mathrm{round}}.
++E_{\delta_{\mathrm{scale}}}+E_{\mathrm{lift}}+E_{\mathrm{round}}.
 \]
-Here \(E_\eta\) is the residual deterministic plaintext-product lift/floor-scale discrepancy from Section 5, and \(E_{\mathrm{lift}}\) bounds the additional term \(tZ\) from Section 4. The explicit sufficient bound in Section 4 depends on centered component bounds \(B_{0,i},B_{1,i}\), the secret bound \(S\), and the input message/error bounds. If those component bounds cannot be established for the supported ciphertext-generation process, the recurrence cannot be instantiated and multiplication correctness remains unproved. If an implementation uses approximate base extension, add its separately proven phase-domain contribution; do not set it to zero by assumption.
+Here \(E_{\delta_{\mathrm{scale}}}\) is the residual deterministic plaintext-product lift/floor-scale discrepancy from Section 5, and \(E_{\mathrm{lift}}\) bounds the additional term \(tZ\) from Section 4. The explicit sufficient bound in Section 4 depends on centered component bounds \(B_{0,i},B_{1,i}\), the secret bound \(S\), and the input message/error bounds. If those component bounds cannot be established for the supported ciphertext-generation process, the recurrence cannot be instantiated and multiplication correctness remains unproved. If an implementation uses approximate base extension, add its separately proven phase-domain contribution; do not set it to zero by assumption.
 
 This recurrence is deliberately symbolic. A valid instantiation must state the message bounds \(M_i\), error bounds \(E_i\), secret bound \(S\), centered component bounds \(B_{0,i},B_{1,i}\), quotient bound for \(k\), and the exact Q/P range hypotheses. If the scale-and-round algorithm changes, this recurrence must be re-derived.
 
@@ -278,7 +303,7 @@ The strict correctness margin is
 \[
 \mu=Q/2-(tE_{\mathrm{final}}+Mr)>0.
 \]
-For a three-component tensor ciphertext whose only newly introduced error at this stage is componentwise scale-and-round, the rounding term must be included in the complete phase error. In particular, if \(E_{\mathrm{pre}}\) bounds all other phase-error contributions after scaling (including the multiplication cross-terms, \(E_\eta\), and \(E_{\mathrm{lift}}\)), a sufficient ledger is
+For a three-component tensor ciphertext whose only newly introduced error at this stage is componentwise scale-and-round, the rounding term must be included in the complete phase error. In particular, if \(E_{\mathrm{pre}}\) bounds all other phase-error contributions after scaling (including the multiplication cross-terms, \(E_{\delta_{\mathrm{scale}}}\), and \(E_{\mathrm{lift}}\)), a sufficient ledger is
 \[
 E_{\mathrm{final}}\leq E_{\mathrm{pre}}+
 \frac12+\frac{NS}{2}+\frac{N^2S^2}{2},
