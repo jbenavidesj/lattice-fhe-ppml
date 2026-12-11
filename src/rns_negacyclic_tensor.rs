@@ -69,6 +69,24 @@ pub fn rns_negacyclic_tensor_product(
         return Err(NegacyclicTensorError::DimensionMismatch);
     }
 
+    if lhs_limbs
+        .iter()
+        .chain(rhs_limbs.iter())
+        .any(|limb| limb.is_empty())
+    {
+        return Err(NegacyclicTensorError::EmptyPolynomial);
+    }
+
+    let ring_dimension = lhs_limbs[0].len();
+
+    if lhs_limbs
+        .iter()
+        .chain(rhs_limbs.iter())
+        .any(|limb| limb.len() != ring_dimension)
+    {
+        return Err(NegacyclicTensorError::DimensionMismatch);
+    }
+
     let mut result = Vec::with_capacity(moduli.len());
     for i in 0..moduli.len() {
         result.push(negacyclic_tensor_product_mod(
@@ -86,6 +104,30 @@ mod tests {
         negacyclic_tensor_product_mod, rns_negacyclic_tensor_product,
         NegacyclicTensorError as Error,
     };
+
+    #[test]
+    fn rns_product_rejects_inconsistent_limb_dimensions() {
+        let lhs = vec![vec![1, 2], vec![1, 2, 3]];
+        let rhs = vec![vec![3, 4], vec![3, 4]];
+        let moduli = vec![17, 19];
+
+        assert_eq!(
+            rns_negacyclic_tensor_product(&lhs, &rhs, &moduli),
+            Err(Error::DimensionMismatch)
+        );
+    }
+
+    #[test]
+    fn rns_product_rejects_empty_polynomial_limb() {
+        let lhs = vec![vec![1, 2], vec![]];
+        let rhs = vec![vec![3, 4], vec![3, 4]];
+        let moduli = vec![17, 19];
+
+        assert_eq!(
+            rns_negacyclic_tensor_product(&lhs, &rhs, &moduli),
+            Err(Error::EmptyPolynomial)
+        );
+    }
 
     #[test]
     fn degree_two_negacyclic_product_matches_hand_calculation() {
@@ -179,5 +221,75 @@ mod tests {
             negacyclic_tensor_product_mod(&[17], &[0], 17),
             Err(Error::NonCanonicalCoefficient)
         );
+    }
+
+    #[test]
+    fn differential_corpus_supports_arbitrary_ring_dimensions() {
+        let modulus = 65_537u64;
+        let q = modulus as i128;
+
+        for n in [3usize, 5, 8, 16] {
+            // Signed inputs make the independent integer oracle explicit.
+            let lhs: Vec<i128> = (0..n).map(|i| ((i * 7 + 3 * n) % 15) as i128 - 7).collect();
+
+            let rhs: Vec<i128> = (0..n)
+                .map(|i| ((i * 11 + 2 * n) % 17) as i128 - 8)
+                .collect();
+
+            let lhs_mod: Vec<u64> = lhs.iter().map(|&x| x.rem_euclid(q) as u64).collect();
+
+            let rhs_mod: Vec<u64> = rhs.iter().map(|&x| x.rem_euclid(q) as u64).collect();
+
+            // Independent schoolbook integer oracle in Z[X]/(X^N + 1).
+            let mut expected_integer = vec![0i128; n];
+
+            for i in 0..n {
+                for j in 0..n {
+                    let degree = i + j;
+                    let index = degree % n;
+                    let sign = if degree >= n { -1 } else { 1 };
+
+                    expected_integer[index] += sign * lhs[i] * rhs[j];
+                }
+            }
+
+            let expected_mod: Vec<u64> = expected_integer
+                .iter()
+                .map(|&x| x.rem_euclid(q) as u64)
+                .collect();
+
+            let actual = negacyclic_tensor_product_mod(&lhs_mod, &rhs_mod, modulus).unwrap();
+
+            assert_eq!(
+                actual, expected_mod,
+                "differential mismatch at ring dimension N={n}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_monomial_pair_has_correct_negacyclic_position_and_sign() {
+        let modulus = 65_537u64;
+
+        for n in [3usize, 5, 8, 16] {
+            for i in 0..n {
+                for j in 0..n {
+                    let mut lhs = vec![0u64; n];
+                    let mut rhs = vec![0u64; n];
+                    lhs[i] = 1;
+                    rhs[j] = 1;
+
+                    let index = (i + j) % n;
+                    let expected_value = if i + j >= n { modulus - 1 } else { 1 };
+
+                    let mut expected = vec![0u64; n];
+                    expected[index] = expected_value;
+
+                    let actual = negacyclic_tensor_product_mod(&lhs, &rhs, modulus).unwrap();
+
+                    assert_eq!(actual, expected, "monomial mismatch: N={n}, i={i}, j={j}");
+                }
+            }
+        }
     }
 }

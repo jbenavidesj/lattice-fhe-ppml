@@ -20,6 +20,13 @@ pub enum ExtendedTensorError {
     Tensor(NegacyclicTensorError),
 }
 
+/// Three components of a two-component ciphertext tensor product.
+///
+/// Each basis is organized as `[component][limb][coefficient]`.
+/// When produced by `exact_qp_ciphertext_tensor_product`, the Q- and
+/// P-basis residues for each component coefficient represent the same
+/// unreduced integer tensor coefficient. Manually constructed values are
+/// not guaranteed to satisfy this cross-basis consistency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TensorComponents {
     /// d0, d1, d2; each component is limb-major.
@@ -137,8 +144,18 @@ fn tensor_in_basis(
 /// Multiply two two-component ciphertext polynomials over the negacyclic ring.
 ///
 /// The Q-basis coefficients are interpreted as their centered representatives.
-/// Those coefficients are lifted exactly into P before multiplication.
+/// Those same integer representatives are lifted into P before multiplication.
+/// The tensor is then computed independently in Q and P, so corresponding
+/// residues in the returned bases represent the same unreduced integer
+/// tensor coefficients.
+///
 /// Returns d0=a0*b0, d1=a0*b1+a1*b0, d2=a1*b1 in both bases.
+///
+/// # Preconditions
+///
+/// The Q and P moduli must each be at least 2 and pairwise coprime across
+/// their combined basis. All four input polynomials must have the same
+/// nonzero dimension, with one limb per Q modulus and canonical residues.
 pub fn exact_qp_ciphertext_tensor_product(
     a0_q: &[Vec<u64>],
     a1_q: &[Vec<u64>],

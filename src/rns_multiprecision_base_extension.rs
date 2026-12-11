@@ -384,4 +384,31 @@ mod tests {
             Err(Error::InvalidModulus)
         );
     }
+
+    #[test]
+    fn source_and_target_moduli_near_integer_limits_are_exact() {
+        let source = [2u64, i64::MAX as u64];
+        let target = [u64::MAX, u64::MAX - 2];
+        let value = -(i64::MAX as i128);
+
+        let residues = encode_signed(value, &source);
+        let actual =
+            exact_centered_base_extend_multiprecision(&residues, &source, &target).unwrap();
+
+        assert_eq!(actual, encode_signed(value, &target));
+    }
+
+    #[test]
+    fn large_target_basis_may_share_factors_with_source() {
+        let source = [2u64, i64::MAX as u64];
+        let target = [2u64, i64::MAX as u64, u64::MAX];
+
+        for value in [-(i64::MAX as i128), i64::MAX as i128 - 1] {
+            let residues = encode_signed(value, &source);
+            let actual =
+                exact_centered_base_extend_multiprecision(&residues, &source, &target).unwrap();
+
+            assert_eq!(actual, encode_signed(value, &target), "value={value}");
+        }
+    }
 }

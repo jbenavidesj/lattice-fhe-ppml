@@ -41,7 +41,9 @@ fn validate_basis(q: &[u64], p: &[u64]) -> Result<(), BfvScaleRoundError> {
     if q.iter().chain(p).any(|&m| m < 2) {
         return Err(BfvScaleRoundError::InvalidModulus);
     }
-    // Match the documented i128 extended-Euclid safety restriction.
+    // The extended-Euclid inverse routine uses signed i128 coefficients.
+    // Restrict every Q and P modulus to i64::MAX so its intermediate
+    // quotient/remainder and coefficient arithmetic remain within range.
     if q.iter().chain(p).any(|&m| m > i64::MAX as u64) {
         return Err(BfvScaleRoundError::SourceModulusTooLarge);
     }
@@ -136,10 +138,19 @@ fn encode_signed_magnitude(negative: bool, magnitude: &BigUint32, modulus: u64) 
 /// Each input is limb-major: [basis_limb][coefficient]. Q and P arrays must
 /// contain residues of the same unreduced integer tensor coefficients.
 /// The caller must supply a tensor formed from centered Q-basis ciphertext
-/// components. The function verifies the sufficient range conditions
-/// P > N*Q and P > t*N*Q + 1, verifies |d| <= N*Q^2/2, reconstructs d
-/// exactly from QP, rounds t*d/Q to nearest (ties toward positive infinity), and
-/// returns the result modulo each Q limb.
+/// components, with matching Q- and P-basis residues for each integer tensor
+/// coefficient. The function cannot independently verify this cross-basis
+/// consistency; it is a caller precondition.
+///
+/// The sufficient condition P > N*Q guarantees unique centered reconstruction
+/// of tensor coefficients from QP under the bound |d| <= N*Q^2/2.
+/// The additional condition P > t*N*Q + 1 guarantees that the rounded result
+/// lies in the centered P interval. This second condition implies the first
+/// for t >= 2, but is an extended-basis range contract, not a mathematical
+/// requirement for computing the final residues directly modulo Q.
+///
+/// The function reconstructs d exactly from QP, rounds t*d/Q to nearest
+/// (ties toward positive infinity), and returns the result modulo each Q limb.
 ///
 /// This is a deliberately slow arbitrary-precision reference, not the
 /// production RNS scale-and-round algorithm.
@@ -305,6 +316,34 @@ mod tests {
                 .collect();
             assert_eq!(got[limb_index], residues);
         }
+    }
+
+    #[test]
+    fn rejects_insufficient_tensor_lift_range_at_lower_boundary() {
+        // Q=35, N=2, so N*Q=70. P=69 is coprime to Q and
+        // is the largest integer immediately below the strict threshold.
+        let q = [5, 7];
+        let p = [3, 23];
+        let d = [0, 0];
+
+        assert_eq!(
+            exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 2, 2,),
+            Err(BfvScaleRoundError::InsufficientTensorLiftRange)
+        );
+    }
+
+    #[test]
+    fn rejects_scale_range_at_exact_strict_boundary() {
+        // Q=35, N=2, t=2: t*N*Q+1=141 exactly.
+        // P=3*47=141; the required inequality is strict.
+        let q = [5, 7];
+        let p = [3, 47];
+        let d = [0, 0];
+
+        assert_eq!(
+            exact_bfv_scale_round_component(&encode(&d, &q), &encode(&d, &p), &q, &p, 2, 2,),
+            Err(BfvScaleRoundError::InsufficientScaleRange)
+        );
     }
 
     #[test]

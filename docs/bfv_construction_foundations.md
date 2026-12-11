@@ -16,17 +16,17 @@ Define
 
 \[
 R=\mathbb Z[X]/(X^N+1),\qquad
-R_q=R/qR,\qquad
+R_Q=R/QR,\qquad
 R_t=R/tR.
 \]
 
 Here:
 
-- \(q\) is the ciphertext coefficient modulus.
+- \(Q\) is the ciphertext coefficient modulus.
 - \(t\) is the plaintext coefficient modulus.
 - \(N\) is the polynomial ring degree.
 
-The values and architecture of \(q\), \(t\), and \(N\) remain open. In particular, this document does not select a single-modulus or multi-modulus/RNS ciphertext representation.
+The values and architecture of \(Q\), \(t\), and \(N\) remain open. In particular, this document does not select a single-modulus or multi-modulus/RNS ciphertext representation.
 
 All polynomial products use the negacyclic relation \(X^N=-1\).
 
@@ -38,51 +38,60 @@ A plaintext is an element
 m\in R_t.
 \]
 
-For coefficientwise signed interpretation, a residue modulo \(t\) is represented by its centered integer lift. The exact centered interval convention must be fixed consistently in the encoding and decoding implementation.
+For coefficientwise signed interpretation, each plaintext coefficient modulo \(t\) is represented by its unique centered integer lift in
+\[
+\mathcal I_t=
+\left[-\left\lfloor\frac t2\right\rfloor,
+\left\lceil\frac t2\right\rceil-1\right].
+\]
+For even \(t\), the midpoint residue is represented by \(-t/2\). This convention is used consistently for plaintext encoding, decoding, and the noise analysis.
 
-For a single ciphertext modulus \(q\), define the usual BFV scale
+For a single ciphertext modulus \(Q\), define the usual BFV scale
 
 \[
-\Delta=\left\lfloor\frac qt\right\rfloor.
+\Delta=\left\lfloor\frac Qt\right\rfloor.
 \]
 
-The initial plaintext embedding into \(R_q\) is
+The initial plaintext embedding into \(R_Q\) is
 
 \[
-\mu=\Delta m\pmod q,
+\mu=\Delta m\pmod Q,
 \]
 
 where the coefficients of \(m\) are interpreted through their selected integer representatives before multiplication by \(\Delta\).
 
-This is a scaled embedding, not a ring homomorphism from all of \(R_t\) into \(R_q\). Correctness depends on the decryption rounding procedure and a noise bound.
+This is a scaled embedding, not a ring homomorphism from all of \(R_t\) into \(R_Q\). Correctness depends on the decryption rounding procedure and a noise bound.
 
-The ratio \(q/t\), the rounding convention, and all coefficient bounds must be treated explicitly in a future correctness proof.
+The ratio \(Q/t\), the centered plaintext range, the rounding convention, and the initial encryption-error support are treated explicitly in Section 8. Correctness for homomorphic operations requires the additional operation-specific bounds developed separately.
 
 ## 4. Secret and error distributions
 
-Key generation requires a secret polynomial \(s\in R\) and error polynomials sampled from specified distributions over small integer coefficients.
+The candidate sampling distributions for this Paper 1 construction are specified in
+`docs/bfv_encryption_generation_spec.md`. In summary:
 
-The following choices remain open and must be justified before implementation:
+- the secret \(s\) and encryption randomness \(u\) have independent,
+  coefficientwise uniform ternary samples in \(\{-1,0,1\}\);
+- the key-generation error \(e\) and fresh encryption errors \(e_1,e_2\)
+  have independent coefficientwise centered-binomial samples
+  \(\mathrm{CBD}_{\eta}\);
+- the parameter \(\eta\) remains symbolic and is not assigned a concrete
+  value in this document.
 
-- secret distribution and coefficient support;
-- error distribution, parameter, and sampling method;
-- whether the secret is ternary or drawn from another small distribution;
-- whether errors are independent across key generation and encryption;
-- exact rejection, sampling, and serialization rules.
-
-For the algebraic description below, write \(s\) for the secret polynomial and \(e,e_1,e_2\) for error polynomials. No distributional or security claim follows until those distributions are fixed.
-
-Uniform ring elements used as public randomness must be sampled uniformly from the selected finite ring representation. A production implementation must use a cryptographically secure randomness source; deterministic test vectors are for tests only.
-
+These are explicit candidate construction assumptions, not a security claim
+or a final parameter selection. The sampling specification, support bounds,
+independence requirements, and implementation obligations are recorded in
+the dedicated generation specification. A production implementation must
+use a cryptographically secure randomness source; deterministic test vectors
+are for tests only.
 ## 5. Public-key relation and sign convention
 
 Fix one sign convention and use it consistently. This specification uses
 
 \[
-b=-as+e\pmod q,
+b=-as+e\pmod Q,
 \]
 
-where \(a\) is sampled uniformly from \(R_q\), and \(e\) is a small error polynomial.
+where \(a\) is sampled uniformly from \(R_Q\), and \(e\) is a small error polynomial.
 
 The public key is
 
@@ -95,39 +104,44 @@ and the secret key is \(sk=s\).
 The relation can be checked algebraically:
 
 \[
-b+as=e\pmod q.
+b+as=e\pmod Q.
 \]
 
 Implementations and tests must not silently switch to the alternative convention \(b=as+e\) without changing the corresponding encryption and decryption formulas.
 
 ## 6. Encryption
 
-To encrypt \(m\in R_t\) under the public key, sample a small/randomness polynomial \(u\) according to a distribution that remains to be specified, together with fresh error polynomials \(e_1,e_2\).
+To encrypt \(m\in R_t\) under the public key, sample \(u\) coefficientwise
+from the ternary distribution and sample fresh independent
+\(e_1,e_2\sim\mathrm{CBD}_{\eta}\), as specified in
+`docs/bfv_encryption_generation_spec.md`.
 
 Using the public-key order \((b,a)\), define
 
 \[
-c_0=bu+e_1+\Delta m\pmod q,
+c_0=bu+e_1+\Delta m\pmod Q,
 \]
 
 \[
-c_1=au+e_2\pmod q.
+c_1=au+e_2\pmod Q.
 \]
 
 The ciphertext is
 
 \[
-c=(c_0,c_1)\in R_q^2.
+c=(c_0,c_1)\in R_Q^2.
 \]
 
-The exact distributions for \(u,e_1,e_2\), their independence requirements, and any implementation-specific sampling optimizations remain open. They must be chosen as part of a complete BFV variant, not inferred from these equations.
+The distributions and independence requirements are fixed as candidate
+sampling assumptions in `docs/bfv_encryption_generation_spec.md`; concrete
+parameter selection and production sampling implementation remain open.
 
 ## 7. Decryption and correctness equation
 
 For a ciphertext \(c=(c_0,c_1)\), first compute
 
 \[
-v=c_0+c_1s\pmod q.
+v=c_0+c_1s\pmod Q.
 \]
 
 Substituting the encryption equations gives
@@ -135,15 +149,15 @@ Substituting the encryption equations gives
 \[
 \begin{aligned}
 v
-&=bu+e_1+\Delta m+(au+e_2)s\pmod q\\
-&=\Delta m+eu+e_1+e_2s\pmod q.
+&=bu+e_1+\Delta m+(au+e_2)s\pmod Q\\
+&=\Delta m+eu+e_1+e_2s\pmod Q.
 \end{aligned}
 \]
 
 Thus the pre-decryption error polynomial is
 
 \[
-\eta=eu+e_1+e_2s.
+e_{\mathrm{enc}}=eu+e_1+e_2s.
 \]
 
 Let \(\widetilde v\) be the coefficientwise centered integer lift of the residue polynomial \(v\), using the fixed centered-lift convention. The conceptual BFV decoding operation is coefficientwise scaling and nearest-integer rounding:
@@ -152,39 +166,104 @@ Let \(\widetilde v\) be the coefficientwise centered integer lift of the residue
 \operatorname{Dec}(c)
 =
 \left\lfloor
-\frac{t}{q}\widetilde v
+\frac{t}{Q}\widetilde v
 \right\rceil
 \pmod t.
 \]
 
-The exact tie-breaking rule for rounding must be defined in code and used identically in tests and proofs.
+The rounding convention used by the Paper 1 scale-and-round analysis is nearest-integer rounding with ties toward \(+\infty\). The implementation, tests, and proofs must use this same convention.
 
-The correctness obligation is to prove that, for every coefficient and every supported message/circuit, this operation recovers the intended plaintext residue. The expression for \(\eta\) is only the initial encryption-noise expression; it is not the complete noise analysis for homomorphic additions and multiplications.
+The correctness obligation is to prove that, for every coefficient and every supported message/circuit, this operation recovers the intended plaintext residue. The expression for \(e_{\mathrm{enc}}\) is only the initial encryption-noise expression; it is not the complete noise analysis for homomorphic additions and multiplications.
 
 A correct implementation must not assume that the algebraic cancellation above alone proves successful decryption.
 
 ## 8. Decryption-correctness obligation
 
-A future proof must account for all of the following:
+For the initial two-component encryption construction, write the decryption
+phase as
+\[
+v=\Delta m+e_{\mathrm{enc}}\pmod Q,
+\qquad
+\|e_{\mathrm{enc}}\|_\infty\le E_{\mathrm{enc}},
+\]
+where the plaintext coefficients use the centered interval
+\[
+\mathcal I_t=
+[-\lfloor t/2\rfloor,\lceil t/2\rceil-1]
+\]
+and hence
+\[
+\|m\|_\infty\le M,\qquad M=\lfloor t/2\rfloor
+\]
+when the full interval is supported.
 
-1. The centered representative of each plaintext coefficient.
-2. The discrepancy between \(\Delta=\lfloor q/t\rfloor\) and the exact rational scale \(q/t\).
-3. The centered lift of the ciphertext residue modulo \(q\).
-4. The coefficientwise magnitude of the error polynomial \(\eta\).
-5. The chosen nearest-integer rounding and tie convention.
-6. The effect of every supported homomorphic operation on the decryption expression.
-7. The plaintext no-wrap condition for interpreting residues as ordinary signed integers.
+Let \(\widetilde v\) be the coefficientwise centered integer lift of
+the phase residue. There exists an integer polynomial \(\kappa\) such that
+\[
+\widetilde v=\Delta m+e_{\mathrm{enc}}-Q\kappa.
+\]
+Using \(Q=t\Delta+r\), where \(r=Q\bmod t\), gives
+\[
+\frac{t}{Q}\widetilde v
+=
+m-t\kappa+
+\frac{t e_{\mathrm{enc}}-r m}{Q}.
+\]
+The integer term \(-t\kappa\) vanishes after reduction modulo \(t\).
+Furthermore, coefficientwise,
+\[
+\left\|
+\frac{t e_{\mathrm{enc}}-r m}{Q}
+\right\|_\infty
+\le
+\frac{tE_{\mathrm{enc}}+rM}{Q}.
+\]
+Therefore, the following strict inequality is sufficient for initial
+coefficientwise decryption correctness:
+\[
+\boxed{tE_{\mathrm{enc}}+rM<Q/2.}
+\]
+It places every scaled coefficient strictly within one half of its
+intended integer, so nearest-integer rounding recovers
+\(m-t\kappa\). The strict inequality avoids dependence on the tie rule,
+although the implementation and all other analyses must retain the
+specified convention of ties toward \(+\infty\).
 
-The familiar informal statement that the noise must be “less than half the scale” is not sufficient as a paper proof unless the scale-rounding discrepancy and centered message range are also included.
+For the candidate supports in
+`docs/bfv_encryption_generation_spec.md`,
+\[
+E_{\mathrm{enc}}\le(2N+1)\eta.
+\]
+Thus, when the full centered plaintext interval is supported, a
+candidate-specific sufficient condition is
+\[
+\boxed{
+t(2N+1)\eta+r\lfloor t/2\rfloor<Q/2.
+}
+\]
+This is a deterministic sufficient condition, not a security estimate
+or a claim that any particular parameter set satisfies it.
 
-The exact sufficient inequality must be derived for the selected centered interval, embedding, and rounding convention. No numerical noise threshold is asserted in this document.
+The initial phase-lift quotient is explicitly accounted for above:
+its contribution is an integer multiple of \(t\) after scaling and
+therefore disappears modulo \(t\). This does not remove the separate
+phase-lift and component-reconstruction obligations that arise in
+homomorphic multiplication or other operations.
 
-Plaintext no-wrap and ciphertext decryption correctness are distinct obligations:
+Plaintext no-wrap and ciphertext decryption correctness remain distinct
+obligations:
 
-- Plaintext no-wrap ensures that arithmetic in \(R_t\) represents the intended integer computation.
-- BFV decryption correctness ensures that the ciphertext decrypts to the intended element of \(R_t\).
+- Plaintext no-wrap ensures that arithmetic in \(R_t\) represents the
+  intended integer computation without unintended modular wrap-around.
+- BFV decryption correctness ensures that the ciphertext decrypts to the
+  intended element of \(R_t\).
 
-Both are required for an exact-integer FHE claim.
+The initial inequality above addresses the latter for the stated
+encryption construction. Each supported homomorphic operation and
+circuit still requires its own complete error recurrence, lift bounds,
+and strict final decryption-margin verification. Both plaintext no-wrap
+and ciphertext decryption correctness are required for an exact-integer
+FHE claim.
 
 ## 9. Homomorphic addition
 
@@ -197,7 +276,7 @@ c=(c_0,c_1),\qquad c'=(c'_0,c'_1),
 their componentwise sum is
 
 \[
-c_{+}=(c_0+c'_0,\ c_1+c'_1)\pmod q.
+c_{+}=(c_0+c'_0,\ c_1+c'_1)\pmod Q.
 \]
 
 The decryption expression is the sum of the two original decryption expressions. The resulting plaintext is the sum in \(R_t\), provided the BFV decoding correctness bound remains satisfied.
@@ -228,7 +307,7 @@ d_1=c_0c'_1+c_1c'_0,
 d_2=c_1c'_1,
 \]
 
-with products and sums in \(R_q\).
+with products and sums in \(R_Q\).
 
 Its decryption expression before BFV scale management is
 
@@ -241,7 +320,11 @@ This identity explains why the tensor product represents the product of the two 
 
 A complete BFV multiplication must manage the scale introduced by the two input embeddings. It therefore requires the precise variant-specific scale-and-round operation on the tensor components, together with a proof that the resulting decryption expression corresponds to the product in \(R_t\) within the permitted error.
 
-The exact scale-and-round formula, rounding convention, and its effect on the noise bound remain open in this specification. They must be derived from a named and internally consistent BFV variant before implementation. No ad hoc coefficientwise division is permitted.
+For the Paper 1 multiplication recurrence, scale-and-round is defined componentwise by
+\[
+\widehat d_j=\operatorname{round}\left(\frac{t}{Q}d_j\right),
+\]
+using nearest-integer rounding with ties toward \(+\infty\). The resulting rounding contribution is bounded in `docs/doctoral_paper1_bfv_noise_recurrence.md`, Section 6. This fixes the arithmetic convention; it does not by itself establish end-to-end multiplication correctness or validate concrete parameters. No ad hoc alternative coefficientwise division is permitted.
 
 ## 11. Relinearization and evaluation keys
 
@@ -298,13 +381,13 @@ No security level is claimed at this stage.
 
 The implementation should proceed only after each mathematical gate is reviewed:
 
-1. Freeze the exact BFV variant, public-key sign convention, embedding, and decryption rounding.
-2. Derive the initial encryption correctness inequality for the selected centered-lift convention.
-3. Specify distributions and their sampling requirements.
-4. Derive addition and multiplication noise recurrences.
-5. Specify scale management for multiplication.
+1. Review and freeze the symbolic candidate BFV variant, including the public-key sign convention, plaintext embedding, centered representatives, and decryption rounding; keep unresolved parameter and modulus-architecture choices explicit.
+2. Complete and verify the initial encryption/decryption correctness inequality for the selected centered-lift convention, including the floor-scale discrepancy, phase-lift terms, and plaintext no-wrap condition.
+3. Review the specified candidate distributions and validate the production sampling requirements, including secure randomness, unbiased sampling, independence, and domain separation.
+4. Review and validate the existing addition/subtraction and multiplication noise recurrences, including plaintext quotient and ciphertext phase-lift contributions.
+5. Validate the integration of componentwise scale-and-round into the multiplication correctness proof, including its rounding-error contribution.
 6. Specify gadget decomposition, evaluation keys, and relinearization.
-7. Select \(N,t,q\) and any modulus architecture from the workload, correctness, NTT, and security constraints.
+7. Select \(N,t,Q\) and any modulus architecture from the workload, correctness, NTT, and security constraints.
 8. Implement deterministic reference equations and independent test vectors.
 9. Add cryptographically secure sampling and production interfaces.
 10. Validate the actual Cargo crate and later perform end-to-end encryption/decryption and homomorphic tests.
@@ -318,5 +401,5 @@ No encryption, decryption, key generation, multiplication, or relinearization co
 - The target is software on general-purpose processors.
 - Do not introduce FPGA, ASIC, or dedicated-hardware work.
 - Do not import parameters from the complementary RNS-BFV paper.
-- Keep \(t\), \(q\), and \(N\) open until justified.
+- Keep \(t\), \(Q\), and \(N\) open until justified.
 - Do not claim a complete BFV/FHE implementation, exact decryption correctness, security, constant-time behavior, or performance without the corresponding proof and evidence.

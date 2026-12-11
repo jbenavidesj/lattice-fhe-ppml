@@ -23,6 +23,20 @@ pub struct ScaledTensorComponents {
 }
 
 /// Scale-and-round d0, d1, and d2 from an already constructed QP tensor.
+///
+/// # Preconditions
+///
+/// For every component and coefficient, the Q- and P-basis residues must
+/// represent the same unreduced integer tensor coefficient. The caller is
+/// responsible for this cross-basis consistency; this function cannot
+/// independently verify the common integer origin of the residues.
+///
+/// The tensor must also satisfy the centered-input assumptions and
+/// coefficient bounds required by `exact_bfv_scale_round_component`.
+///
+/// The integrated `exact_qp_tensor_product_and_scale_round` function
+/// establishes the cross-basis consistency by constructing both bases
+/// from the same centered Q-basis ciphertext coefficients.
 pub fn exact_scale_round_tensor_components(
     tensor: &TensorComponents,
     q_moduli: &[u64],
@@ -51,6 +65,11 @@ pub fn exact_scale_round_tensor_components(
 
 /// Complete exact reference composition: centered Q-to-P lift, tensor
 /// multiplication in Q and P, then coefficientwise BFV scale-and-round.
+///
+/// The common centered Q-basis input representatives establish matching
+/// integer tensor coefficients across Q and P before scale-and-round.
+/// This is an exact reference path, not an optimized RNS implementation
+/// or a complete BFV multiplication operation with relinearization.
 pub fn exact_qp_tensor_product_and_scale_round(
     a0_q: &[Vec<u64>],
     a1_q: &[Vec<u64>],

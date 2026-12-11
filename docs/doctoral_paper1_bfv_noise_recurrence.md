@@ -35,7 +35,7 @@ Let the secret polynomial satisfy \(\|s\|_\infty\leq S\). Then
 \[
 \|s^2\|_\infty\leq NS^2.
 \]
-No distribution or numerical value for \(S\) is selected here.
+The recurrence retains \(S\) symbolically for generality. For the candidate Paper 1 construction specified in `docs/bfv_encryption_generation_spec.md`, the coefficientwise ternary secret gives the deterministic support bound \(S=1\).
 
 ## 2. Ciphertext and decryption-phase convention
 
@@ -47,16 +47,16 @@ For a correctly formed encryption of plaintext representative \(m\in R_t\), the 
 \[
 c_0+c_1s=\Delta m+e\pmod Q,
 \]
-where \(e\in R\) is the complete phase error. Define \(E=\|e\|_\infty\). This relation is the interface contract for this recurrence; the exact public-key encryption equations and distributions still need to be specified separately.
+where \(e\in R\) is the complete phase error. Define \(E=\|e\|_\infty\). This relation is the interface contract for this recurrence. The symbolic public-key and encryption equations, candidate sampling distributions, and initial error support are specified in `docs/bfv_encryption_generation_spec.md`. They are not yet a concrete parameter selection, a security analysis, or an implemented key-generation/encryption process.
 
 For any supported ciphertext, the correctness analysis must bound the centered phase error relative to the intended scaled plaintext, not merely the size of individual ciphertext components.
 
 ## 3. Initial encryption and addition/subtraction
 
-Let the initial encryption error obey \(\|e_{\mathrm{enc}}\|_\infty\leq E_{\mathrm{enc}}\), as derived from the exact encryption equations and sampling supports. This document does not invent that value.
+Let the initial encryption error obey \(\|e_{\mathrm{enc}}\|_\infty\leq E_{\mathrm{enc}}\), as derived from the specified symbolic encryption equations and candidate sampling supports. This document does not assign concrete parameter values.
 
 For the public-key and encryption equations specified in
-`docs/bfv_construction_foundations.md`, the initial phase error is
+`docs/bfv_encryption_generation_spec.md`, the initial phase error is
 \[
 e_{\mathrm{enc}}=eu+e_1+e_2s.
 \]
@@ -119,17 +119,17 @@ d_0+d_1s+d_2s^2=(c_0+c_1s)(c'_0+c'_1s)\pmod Q.
 
 Using the phase relations
 \[
-v_1=\Delta m_1+e_1,\qquad v_2=\Delta m_2+e_2,
+v_1=\Delta m_1+\varepsilon_1,\qquad v_2=\Delta m_2+\varepsilon_2,
 \]
 the formal unscaled product is
 \[
 v_1v_2=\Delta^2m_1m_2+
-\Delta(m_1e_2+m_2e_1)+e_1e_2.
+\Delta(m_1\varepsilon_2+m_2\varepsilon_1)+\varepsilon_1\varepsilon_2.
 \]
 This identity is an integer-polynomial identity for the selected integer lifts of the ciphertext components. The input phase contract is only a congruence modulo Q. For the chosen centered component lifts, write
 \[
 x_i:=c_{0,i}+c_{1,i}s=A_i+Qz_i,\qquad
-A_i:=\Delta m_i+e_i,
+A_i:=\Delta m_i+\varepsilon_i,
 \]
 where \(z_i\in R\) is an integer polynomial and need not be zero. Then
 \[
@@ -174,9 +174,9 @@ Z_1^{\max}(\Delta M_2+E_2)
 +QZ_1^{\max}Z_2^{\max}
 \right].
 \]
-This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. A distribution-independent fallback is always available when the implementation uses coefficientwise centered representatives modulo Q: each component coefficient satisfies |c_{j,i}| <= floor(Q/2), so one may set B_{0,i}=B_{1,i}=floor(Q/2) for both inputs. The Rust helper `bfv_phase_lift_error_bound_for_centered_components` applies this fallback directly. It is valid without assuming a particular encryption distribution, but may be very loose. Tighter bounds require the exact encryption equations and sampling supports; the current repository contains reference decryption, tensor, and scale-and-round arithmetic, but no key-generation or encryption-generation implementation from which tighter component bounds could be derived.
+This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. A distribution-independent fallback is always available when the implementation uses coefficientwise centered representatives modulo Q: each component coefficient satisfies |c_{j,i}| <= floor(Q/2), so one may set B_{0,i}=B_{1,i}=floor(Q/2) for both inputs. The Rust helper `bfv_phase_lift_error_bound_for_centered_components` applies this fallback directly. It is valid without assuming a particular encryption distribution, but may be very loose. The symbolic encryption equations and candidate sampling supports do not, by themselves, justify tighter deterministic centered-component bounds. Such bounds require additional justified information about the ciphertext components. The current repository contains reference decryption, tensor, and scale-and-round arithmetic, but no key-generation or encryption-generation implementation.
 
-If \(\|m_i\|_\infty\leq M_i\) and \(\|e_i\|_\infty\leq E_i\), a conservative coefficient bound for the non-message part before scale is
+If \(\|m_i\|_\infty\leq M_i\) and \(\|\varepsilon_i\|_\infty\leq E_i\), a conservative coefficient bound for the non-message part before scale is
 \[
 E_{\mathrm{prod,unscaled}}
 \leq N\Delta(M_1E_2+M_2E_1)+NE_1E_2.
@@ -227,7 +227,7 @@ The integer term \\(Qk\\) vanishes in the phase modulo \\(Q\\). Thus the quotien
 \\frac{\\Delta r}{Q}M_{12}
 +\\left(2r-\\frac{r^2}{Q}\\right)K.}
 \\]
-This is a bound on the residual phase representative after removing the exact multiple \\(Qk\\), not a claim that the unreduced rational discrepancy is zero. For the full centered plaintext interval, choose \\(M_{12}\\) according to the explicitly declared even/odd-`t` representative convention (for the usual centered interval, \\(M_{12}\\leq\\lfloor t/2\\rfloor\\)). A tighter quotient bound may be substituted only after proof. In particular, when \\(r=0\\), the entire quotient contribution vanishes modulo \\(Q\\).
+The centered plaintext interval is \(\mathcal I_t=[-\lfloor t/2\rfloor,\lceil t/2\rceil-1]\). For even \(t\), the midpoint residue is represented by \(-t/2\). For this interval, \(M_{12}\leq\lfloor t/2\rfloor\). A tighter quotient bound may be substituted only after proof. In particular, when \(r=0\), the entire quotient contribution vanishes modulo \(Q\).
 
 ## 6. Componentwise scale-and-round and its error
 
@@ -303,12 +303,43 @@ The strict correctness margin is
 \[
 \mu=Q/2-(tE_{\mathrm{final}}+Mr)>0.
 \]
-For a three-component tensor ciphertext whose only newly introduced error at this stage is componentwise scale-and-round, the rounding term must be included in the complete phase error. In particular, if \(E_{\mathrm{pre}}\) bounds all other phase-error contributions after scaling (including the multiplication cross-terms, \(E_{\delta_{\mathrm{scale}}}\), and \(E_{\mathrm{lift}}\)), a sufficient ledger is
+For the executable margin evaluation, distinguish the base
+pre-rounding contribution from the complete pre-rounding error.
+Define
+
+\[
+E_{\mathrm{cross}}
+=
+\frac{t}{Q}
+\left[N\Delta(M_1E_2+M_2E_1)+NE_1E_2\right],
+\qquad
+E_{\mathrm{base}}
+=
+E_{\mathrm{cross}}+E_{\delta_{\mathrm{scale}}},
+\qquad
+E_{\mathrm{pre}}
+=
+E_{\mathrm{base}}+E_{\mathrm{lift}}.
+\]
+
+The Rust field `pre_rounding_error_bound` reports the conservative
+integer bound for \(E_{\mathrm{base}}\), while
+`phase_lift_error_bound` reports \(E_{\mathrm{lift}}\).
+Their sum, reported as `combined_pre_rounding_error_bound`,
+bounds \(E_{\mathrm{pre}}\).
+
+The complete error bound is therefore
+
 \[
 E_{\mathrm{final}}\leq E_{\mathrm{pre}}+
-\frac12+\frac{NS}{2}+\frac{N^2S^2}{2},
+\frac12+\frac{NS}{2}+\frac{N^2S^2}{2}.
 \]
-provided the exact Q/P reconstruction assumptions of Section 9 hold, the component bounds needed for \(E_{\mathrm{lift}}\) hold, and the same centered secret representative is used throughout. The strict decoding condition then becomes
+
+Provided the exact Q/P reconstruction assumptions of Section 9 hold,
+the component bounds needed for \(E_{\mathrm{lift}}\) are valid, and
+the same centered secret representative is used throughout, the
+strict decoding condition becomes
+
 \[
 t\left(E_{\mathrm{pre}}+
 \frac12+\frac{NS}{2}+\frac{N^2S^2}{2}\right)+Mr<Q/2.

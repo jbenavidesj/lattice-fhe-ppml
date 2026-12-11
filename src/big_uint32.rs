@@ -378,4 +378,43 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn multi_limb_multiplication_and_division_preserve_full_width() {
+        let a = BigUint32 {
+            limbs: vec![u32::MAX; 12],
+        };
+        let b = BigUint32 {
+            limbs: vec![u32::MAX; 9],
+        };
+
+        let product = a.mul(&b);
+        let (quotient, remainder) = product.div_rem(&a).unwrap();
+
+        assert_eq!(quotient, b);
+        assert!(remainder.is_zero());
+    }
+
+    #[test]
+    fn multi_limb_division_preserves_nonzero_remainder() {
+        let a = BigUint32 {
+            limbs: vec![u32::MAX; 10],
+        };
+        let b = BigUint32 {
+            limbs: vec![u32::MAX; 7],
+        };
+
+        let mut numerator = a.mul(&b);
+        let mut expected_remainder = a.clone();
+        expected_remainder
+            .sub_assign(&BigUint32::from_u64(1))
+            .unwrap();
+        numerator.add_assign(&expected_remainder);
+
+        let (quotient, remainder) = numerator.div_rem(&a).unwrap();
+
+        assert_eq!(quotient, b);
+        assert_eq!(remainder, expected_remainder);
+        assert!(remainder.cmp_mag(&a) == Ordering::Less);
+    }
 }
