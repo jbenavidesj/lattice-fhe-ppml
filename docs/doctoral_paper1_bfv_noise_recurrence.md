@@ -176,6 +176,80 @@ Z_1^{\max}(\Delta M_2+E_2)
 \]
 This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. A distribution-independent fallback is always available when the implementation uses coefficientwise centered representatives modulo Q: each component coefficient satisfies |c_{j,i}| <= floor(Q/2), so one may set B_{0,i}=B_{1,i}=floor(Q/2) for both inputs. The Rust helper `bfv_phase_lift_error_bound_for_centered_components` applies this fallback directly. It is valid without assuming a particular encryption distribution, but may be very loose. The symbolic encryption equations and candidate sampling supports do not, by themselves, justify tighter deterministic centered-component bounds. Such bounds require additional justified information about the ciphertext components. The current repository contains reference decryption, tensor, and scale-and-round arithmetic, but no key-generation or encryption-generation implementation.
 
+
+### Five-component phase-lift bound
+
+A tensor product of two three-component ciphertexts has five raw
+components. When such a five-component ciphertext is used as an input
+to a subsequent multiplication, its decryption phase is represented by
+the degree-four polynomial
+\[
+x_i=c_{0,i}+c_{1,i}s+c_{2,i}s^2+c_{3,i}s^3+c_{4,i}s^4.
+\]
+Write its integer phase decomposition as
+\[
+x_i=\Delta m_i+\varepsilon_i+Qz_i,
+\]
+where \(m_i\) is the selected centered plaintext representative and
+\(\varepsilon_i\) is the input phase error.
+
+Suppose the centered coefficients of component \(c_{j,i}\) have
+absolute bound \(B_{j,i}\), for \(j\in\{0,1,2,3,4\}\), and
+\(\|s\|_\infty\leq S\). By repeated negacyclic-product coefficient
+bounds,
+\[
+\|x_i\|_\infty\leq
+B_{0,i}+NB_{1,i}S+N^2B_{2,i}S^2
++N^3B_{3,i}S^3+N^4B_{4,i}S^4.
+\]
+Consequently, an integer upper bound for the lift quotient is
+\[
+Z_i^{\max}:=
+\left\lfloor
+\frac{
+B_{0,i}+NB_{1,i}S+N^2B_{2,i}S^2
++N^3B_{3,i}S^3+N^4B_{4,i}S^4
++\Delta M_i+E_i
+}{Q}
+\right\rfloor,
+\qquad
+\|z_i\|_\infty\leq Z_i^{\max}.
+\]
+
+For two such inputs, the same exact phase decomposition gives
+\[
+x_1x_2
+=(\Delta m_1+\varepsilon_1)
+ (\Delta m_2+\varepsilon_2)
++Q\bigl[z_1(\Delta m_2+\varepsilon_2)
++z_2(\Delta m_1+\varepsilon_1)+Qz_1z_2\bigr].
+\]
+Thus a sufficient coefficientwise bound for the additional scaled
+phase contribution is
+\[
+E_{\mathrm{lift}}\leq
+tN\left[
+Z_1^{\max}(\Delta M_2+E_2)
++Z_2^{\max}(\Delta M_1+E_1)
++QZ_1^{\max}Z_2^{\max}
+\right].
+\]
+
+The Rust helper
+`bfv_phase_lift_error_bound_for_five_component_ciphertexts`
+implements this bound using five component bounds for each input.
+Its inputs must be valid coefficientwise bounds for the actual
+centered components, together with valid bounds for the secret,
+centered messages, and input phase errors. The helper bounds only
+the phase-lift contribution; it does not establish the correctness
+of a complete multiplication pipeline.
+
+This case is distinct from the three-component-input bound above.
+It does not implement relinearization, key switching, or a
+five-by-five tensor multiplication (which would produce nine raw
+components). It therefore does not certify arbitrary-depth evaluation
+or a complete leveled BFV scheme.
+
 If \(\|m_i\|_\infty\leq M_i\) and \(\|\varepsilon_i\|_\infty\leq E_i\), a conservative coefficient bound for the non-message part before scale is
 \[
 E_{\mathrm{prod,unscaled}}
@@ -336,15 +410,56 @@ E_{\mathrm{final}}\leq E_{\mathrm{pre}}+
 \]
 
 Provided the exact Q/P reconstruction assumptions of Section 9 hold,
-the component bounds needed for \(E_{\mathrm{lift}}\) are valid, and
-the same centered secret representative is used throughout, the
-strict decoding condition becomes
+the centered plaintext representative convention is fixed, the quotient
+bound for \(k\) in the plaintext product is valid over the supported
+message domain, all message, input-error, secret, and centered
+ciphertext-component bounds used to instantiate \(E_{\mathrm{pre}}\)
+have been established, and the same centered secret representative is
+used throughout, the strict decoding condition becomes
 
 \[
 t\left(E_{\mathrm{pre}}+
 \frac12+\frac{NS}{2}+\frac{N^2S^2}{2}\right)+Mr<Q/2.
 \]
 For deeper circuits, propagate the resulting complete error bound through every subsequent operation rather than adding this term only once if further componentwise rounding occurs.
+
+
+### Circuit-level propagation contract
+
+The recurrence is applied node by node to the supported ciphertext circuit.
+Each ciphertext entering an operation must carry valid bounds for its
+centered plaintext representative and its complete phase error. Bounds
+must describe the actual output of the preceding operation, under the
+same representative and modulo conventions.
+
+- **Fresh encryption:** use \(E_{\mathrm{enc}}\) only for a newly generated
+  ciphertext satisfying the encryption-generation assumptions and
+  coefficient-support bounds in
+  `docs/bfv_encryption_generation_spec.md`.
+- **Addition or subtraction:** propagate the two input phase-error bounds
+  using \(E_{\pm}\leq E_1+E_2\). If the plaintext result is reduced to its
+  centered representative, include the corresponding \(rL_{\pm}\) term.
+  The output message bound must also be established for that result.
+- **Multiplication:** use the complete output error bound, including
+  pre-rounding, phase-lift, and componentwise-rounding contributions.
+  The output message bound must describe the centered product modulo \(t\).
+  Any later multiplication also requires valid centered ciphertext-component
+  bounds for this output; input component bounds must not be reused without
+  justification.
+- **Subsequent operations:** pass each node's resulting message and phase-error
+  bounds to its successor. Recompute or conservatively propagate all
+  additional bounds required by that operation, including centered component
+  bounds where phase-lift analysis requires them.
+
+The Rust helpers evaluate individual bounds and margins; they do not maintain
+a circuit ledger, establish the provenance of caller-supplied bounds, or
+automatically produce the next ciphertext's complete bound record. The caller
+must maintain this node-by-node ledger. Where a helper accepts only integer
+bounds, any fractional upper bound, including the rounding contribution,
+must be converted using a conservative ceiling before it is supplied as an
+input to a later operation. The initial encryption bound must never be reused
+as the error bound of a ciphertext that has undergone homomorphic operations.
+
 
 The implementation must verify the strict inequality for every supported circuit and every coefficient bound. Equality is not accepted. This criterion is a sufficient decoding condition under the stated convention; it is not a security estimate.
 
@@ -366,7 +481,40 @@ The symbolic recurrence assumes exact integer semantics. The implementation must
 
 The current Q/P toy reference and componentwise scale-and-round tests validate only their stated test domains. They do not validate arbitrary parameter sets or approximate RNS base extension.
 
+### Condiciones suficientes para la reconstrucción exacta Q/P
+
+Sea \(Q=\prod_i q_i\), \(P=\prod_j p_j\), y sea \(N\) la dimensión del anillo. Para cada coeficiente del tensor negacíclico se utiliza la cota conservadora
+
+\[
+|d_k|\le \frac{NQ^2}{2}.
+\]
+
+La reconstrucción centrada desde la base combinada QP es única bajo la condición suficiente
+
+\[
+P>NQ,
+\]
+
+pues entonces \(QP>NQ^2\), y el intervalo centrado de reconstrucción contiene todos los coeficientes acotados anteriores.
+
+Para garantizar además que el resultado redondeado de \(td_k/Q\) tenga un representante centrado único en P, la implementación exige la condición suficiente adicional
+
+\[
+P>tNQ+1.
+\]
+
+Para \(t\ge2\), esta segunda condición implica la primera. Ambas condiciones se comprueban explícitamente en `exact_bfv_scale_round_component`. Son contratos suficientes de rango para esta implementación de referencia, no requisitos matemáticos universales de todo algoritmo posible de escalado y redondeo.
+
+El escalado reconstruye exactamente cada coeficiente entero desde QP, aplica redondeo al entero más cercano con empates hacia \(+\infty\), y devuelve el resultado módulo cada primo de Q.
+
 ## 10. Explicit exclusions and next implementation gate
+
+### Consistencia entre las bases Q y P
+
+La función integrada `exact_qp_ciphertext_tensor_product` construye los residuos de P mediante extensión exacta de los representantes centrados de los coeficientes de Q. A continuación calcula el tensor en ambas bases a partir de esos mismos representantes enteros. Por construcción, los residuos correspondientes en Q y P representan el mismo coeficiente entero del tensor.
+
+En cambio, `exact_scale_round_tensor_components` también admite estructuras `TensorComponents` construidas manualmente. En ese caso, no puede verificar por sí sola que los residuos de ambas bases tengan un origen entero común. La consistencia Q/P y las cotas de los coeficientes son precondiciones del llamador. La composición integrada `exact_qp_tensor_product_and_scale_round` satisface la condición de origen común mediante su construcción.
+
 
 This recurrence does not yet include key-switching/relinearization error, deferred-relinearization schedules, bootstrapping, a concrete encryption distribution, an RLWE security estimate, or a final parameter set. Those remain separate obligations.
 

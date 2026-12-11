@@ -94,6 +94,21 @@ pub fn twice_weighted_tensor_rounding_bound(
 /// reconstruction, no approximate base-extension error, and the centered
 /// plaintext quotient relation documented in
 /// docs/doctoral_paper1_bfv_noise_recurrence.md.
+///
+/// # Caller preconditions
+///
+/// - `message_bound_1` and `message_bound_2` bound the centered
+///   plaintext representatives of the two input ciphertexts.
+/// - `phase_error_bound_1` and `phase_error_bound_2` bound their
+///   corresponding pre-multiplication phase errors.
+/// - `product_message_bound` bounds the centered representative of
+///   the plaintext product modulo t.
+/// - The centered plaintext representative convention and the
+///   quotient bound for k satisfy the recurrence documented in
+///   `docs/doctoral_paper1_bfv_noise_recurrence.md`.
+///
+/// This function does not validate these mathematical preconditions.
+/// Its result is conservative only when all supplied bounds are valid.
 pub fn bfv_multiplication_pre_rounding_error_bound(
     ring_dimension: usize,
     plaintext_modulus: u128,
@@ -277,6 +292,245 @@ pub fn bfv_phase_lift_error_bound(
         .ok_or(BoundError::ArithmeticOverflow)
 }
 
+/// Derives the additional phase error caused by nonzero integer lift
+/// quotients when multiplying two three-component ciphertexts.
+///
+/// For each input i:
+/// x_i = c0_i + c1_i*s + c2_i*s^2
+///     = Delta*m_i + e_i + Q*z_i.
+///
+/// The lift quotient satisfies
+/// Z_i <= floor((B0_i + N*B1_i*S + N^2*B2_i*S^2
+///                    + Delta*M_i + E_i) / Q).
+///
+/// The returned bound is
+/// E_lift <= t*N*(Z1*(Delta*M2+E2)
+///                    + Z2*(Delta*M1+E1)
+///                    + Q*Z1*Z2).
+///
+/// B0_i, B1_i, and B2_i bound the centered coefficients of the three
+/// ciphertext components. M_i and E_i bound the centered message and
+/// complete input phase error. S bounds centered secret coefficients.
+/// This bounds the lift contribution only; it is not a complete correctness
+/// proof and does not implement three-component ciphertext multiplication.
+pub fn bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+    ring_dimension: usize,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    secret_coefficient_bound: u128,
+    component0_bound_1: u128,
+    component1_bound_1: u128,
+    component2_bound_1: u128,
+    message_bound_1: u128,
+    phase_error_bound_1: u128,
+    component0_bound_2: u128,
+    component1_bound_2: u128,
+    component2_bound_2: u128,
+    message_bound_2: u128,
+    phase_error_bound_2: u128,
+) -> Result<u128, BoundError> {
+    if ring_dimension == 0 {
+        return Err(BoundError::ZeroRingDimension);
+    }
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
+    let delta = ciphertext_modulus / plaintext_modulus;
+
+    // Compute each nonnegative product in an order that avoids unnecessary
+    // intermediate overflow when a supplied factor is zero.
+    let lift_numerator = |b0: u128,
+                          b1: u128,
+                          b2: u128,
+                          message_bound: u128,
+                          phase_error_bound: u128|
+     -> Result<u128, BoundError> {
+        let component1_term = b1
+            .checked_mul(secret_coefficient_bound)
+            .and_then(|v| v.checked_mul(n))
+            .ok_or(BoundError::ArithmeticOverflow)?;
+
+        let component2_term = b2
+            .checked_mul(secret_coefficient_bound)
+            .and_then(|v| v.checked_mul(secret_coefficient_bound))
+            .and_then(|v| v.checked_mul(n))
+            .and_then(|v| v.checked_mul(n))
+            .ok_or(BoundError::ArithmeticOverflow)?;
+
+        let scaled_message = delta
+            .checked_mul(message_bound)
+            .ok_or(BoundError::ArithmeticOverflow)?;
+
+        b0.checked_add(component1_term)
+            .and_then(|v| v.checked_add(component2_term))
+            .and_then(|v| v.checked_add(scaled_message))
+            .and_then(|v| v.checked_add(phase_error_bound))
+            .ok_or(BoundError::ArithmeticOverflow)
+    };
+
+    let numerator_1 = lift_numerator(
+        component0_bound_1,
+        component1_bound_1,
+        component2_bound_1,
+        message_bound_1,
+        phase_error_bound_1,
+    )?;
+    let numerator_2 = lift_numerator(
+        component0_bound_2,
+        component1_bound_2,
+        component2_bound_2,
+        message_bound_2,
+        phase_error_bound_2,
+    )?;
+
+    let z1 = numerator_1 / ciphertext_modulus;
+    let z2 = numerator_2 / ciphertext_modulus;
+
+    let scaled_message_error_1 = delta
+        .checked_mul(message_bound_1)
+        .and_then(|v| v.checked_add(phase_error_bound_1))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_message_error_2 = delta
+        .checked_mul(message_bound_2)
+        .and_then(|v| v.checked_add(phase_error_bound_2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let term_1 = z1
+        .checked_mul(scaled_message_error_2)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let term_2 = z2
+        .checked_mul(scaled_message_error_1)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let term_3 = ciphertext_modulus
+        .checked_mul(z1)
+        .and_then(|v| v.checked_mul(z2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let sum = term_1
+        .checked_add(term_2)
+        .and_then(|v| v.checked_add(term_3))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    plaintext_modulus
+        .checked_mul(n)
+        .and_then(|v| v.checked_mul(sum))
+        .ok_or(BoundError::ArithmeticOverflow)
+}
+
+/// Derives the phase-lift contribution for ciphertexts with five components.
+///
+/// For each input i, the phase polynomial is bounded by
+/// B0_i + N*B1_i*S + N^2*B2_i*S^2
+///     + N^3*B3_i*S^3 + N^4*B4_i*S^4.
+///
+/// With Delta=floor(Q/t), define
+/// Zi=floor((phase_bound_i + Delta*Mi + Ei)/Q).
+///
+/// The returned bound is
+/// E_lift <= t*N*(Z1*(Delta*M2+E2)
+///                    + Z2*(Delta*M1+E1)
+///                    + Q*Z1*Z2).
+///
+/// Each array contains coefficient bounds for components 0 through 4.
+/// This bounds the lift contribution only. It does not implement
+/// five-component ciphertext multiplication or relinearization.
+pub fn bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+    ring_dimension: usize,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    secret_coefficient_bound: u128,
+    component_bounds_1: [u128; 5],
+    message_bound_1: u128,
+    phase_error_bound_1: u128,
+    component_bounds_2: [u128; 5],
+    message_bound_2: u128,
+    phase_error_bound_2: u128,
+) -> Result<u128, BoundError> {
+    if ring_dimension == 0 {
+        return Err(BoundError::ZeroRingDimension);
+    }
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
+    let delta = ciphertext_modulus / plaintext_modulus;
+
+    let lift_numerator = |bounds: [u128; 5],
+                          message_bound: u128,
+                          phase_error_bound: u128|
+     -> Result<u128, BoundError> {
+        let mut phase_bound = bounds[0];
+
+        for (degree, component_bound) in bounds.iter().enumerate().skip(1) {
+            // A zero component contributes zero without requiring its
+            // potentially large weighting factor to be representable.
+            if *component_bound == 0 {
+                continue;
+            }
+
+            let mut term = *component_bound;
+            for _ in 0..degree {
+                term = term
+                    .checked_mul(secret_coefficient_bound)
+                    .and_then(|v| v.checked_mul(n))
+                    .ok_or(BoundError::ArithmeticOverflow)?;
+            }
+
+            phase_bound = phase_bound
+                .checked_add(term)
+                .ok_or(BoundError::ArithmeticOverflow)?;
+        }
+
+        let scaled_message = delta
+            .checked_mul(message_bound)
+            .ok_or(BoundError::ArithmeticOverflow)?;
+
+        phase_bound
+            .checked_add(scaled_message)
+            .and_then(|v| v.checked_add(phase_error_bound))
+            .ok_or(BoundError::ArithmeticOverflow)
+    };
+
+    let numerator_1 = lift_numerator(component_bounds_1, message_bound_1, phase_error_bound_1)?;
+    let numerator_2 = lift_numerator(component_bounds_2, message_bound_2, phase_error_bound_2)?;
+
+    let z1 = numerator_1 / ciphertext_modulus;
+    let z2 = numerator_2 / ciphertext_modulus;
+
+    let scaled_message_error_1 = delta
+        .checked_mul(message_bound_1)
+        .and_then(|v| v.checked_add(phase_error_bound_1))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_message_error_2 = delta
+        .checked_mul(message_bound_2)
+        .and_then(|v| v.checked_add(phase_error_bound_2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let term_1 = z1
+        .checked_mul(scaled_message_error_2)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let term_2 = z2
+        .checked_mul(scaled_message_error_1)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let term_3 = ciphertext_modulus
+        .checked_mul(z1)
+        .and_then(|v| v.checked_mul(z2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let sum = term_1
+        .checked_add(term_2)
+        .and_then(|v| v.checked_add(term_3))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    plaintext_modulus
+        .checked_mul(n)
+        .and_then(|v| v.checked_mul(sum))
+        .ok_or(BoundError::ArithmeticOverflow)
+}
+
 /// Derives the phase-lift bound using only the universal centered-residue
 /// bound for ciphertext components: |c_{j,k}| <= floor(Q/2).
 ///
@@ -418,6 +672,20 @@ pub struct CenteredComponentMarginReport {
 /// centered component representatives modulo Q, and the symbolic message and
 /// phase-error bounds supplied by the caller. A positive result is sufficient
 /// only under those assumptions; it is not a scheme or security proof.
+///
+/// # Caller preconditions
+///
+/// - `secret_coefficient_bound` bounds the coefficients of the centered
+///   integer representative of the secret.
+/// - The message and phase-error bounds are valid for the two input
+///   ciphertexts and their supported plaintext domain.
+/// - The product-message bound is valid for the centered plaintext
+///   representative of the product modulo t, under the documented
+///   quotient convention.
+///
+/// This helper uses universal centered-residue bounds for the ciphertext
+/// components; it does not derive or validate the caller-supplied message,
+/// phase-error, or secret bounds.
 pub fn bfv_multiplication_margin_with_centered_components(
     ring_dimension: usize,
     secret_coefficient_bound: u128,
@@ -500,9 +768,272 @@ pub fn tensor_component_bounds(
     Ok([d0, d1, d2])
 }
 
+/// Conservative coefficientwise bounds for the five raw tensor components
+/// produced by multiplying two three-component ciphertexts.
+///
+/// For component k, the polynomial is the convolution sum
+/// d_k = sum_{i+j=k} a_i*b_j, with i,j in 0..3.
+/// Each negacyclic polynomial product contributes a factor N to its
+/// coefficientwise absolute bound.
+///
+/// This bounds raw integer tensor coefficients before BFV scale-and-round.
+/// It does not perform the multiplication or establish input-bound provenance.
+pub fn tensor_component_bounds_for_three_component_ciphertexts(
+    a: [AbsBound; 3],
+    b: [AbsBound; 3],
+    ring_dimension: usize,
+) -> Result<[AbsBound; 5], BoundError> {
+    let mut output = [AbsBound::ZERO; 5];
+
+    for i in 0..3 {
+        for j in 0..3 {
+            let product = a[i].negacyclic_product(b[j], ring_dimension)?;
+            output[i + j] = output[i + j].add(product)?;
+        }
+    }
+
+    Ok(output)
+}
+
+/// Derives centered coefficient bounds for five tensor components after
+/// exact BFV scale-and-round and reduction modulo Q.
+///
+/// Each input bounds the corresponding unreduced integer tensor coefficients.
+/// The output bounds apply to centered representatives modulo Q.
+/// This is a coefficient-bound calculation only; it does not perform
+/// multiplication, scale-and-round, or establish input-bound provenance.
+pub fn bfv_scaled_centered_five_component_bounds(
+    raw_component_bounds: [AbsBound; 5],
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+) -> Result<[AbsBound; 5], BoundError> {
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let centered_limit = ciphertext_modulus / 2;
+    let mut output = [AbsBound::ZERO; 5];
+
+    for (index, raw_bound) in raw_component_bounds.iter().enumerate() {
+        let scaled = raw_bound
+            .value()
+            .checked_mul(plaintext_modulus)
+            .ok_or(BoundError::ArithmeticOverflow)?;
+
+        let quotient = scaled / ciphertext_modulus;
+        let remainder = scaled % ciphertext_modulus;
+
+        // floor(x + 1/2), with ties toward positive infinity.
+        let rounded_bound = if remainder > (ciphertext_modulus - 1) / 2 {
+            quotient
+                .checked_add(1)
+                .ok_or(BoundError::ArithmeticOverflow)?
+        } else {
+            quotient
+        };
+
+        output[index] = AbsBound::new(rounded_bound.min(centered_limit));
+    }
+
+    Ok(output)
+}
+
+/// Derives centered coefficient bounds for the three tensor components
+/// after exact BFV scale-and-round and reduction modulo Q.
+///
+/// Each input bound must bound the corresponding unreduced integer tensor
+/// coefficients before scaling. The output bounds apply to the centered
+/// representatives modulo Q.
+///
+/// This is a coefficient-magnitude bound only. It does not establish the
+/// validity or provenance of the supplied input bounds, nor does it perform
+/// the tensor multiplication or scale-and-round operation.
+pub fn bfv_scaled_centered_tensor_component_bounds(
+    raw_component_bounds: [AbsBound; 3],
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+) -> Result<[AbsBound; 3], BoundError> {
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let centered_limit = ciphertext_modulus / 2;
+
+    let mut output = [AbsBound::ZERO; 3];
+    for (index, raw_bound) in raw_component_bounds.iter().enumerate() {
+        let scaled = raw_bound
+            .value()
+            .checked_mul(plaintext_modulus)
+            .ok_or(BoundError::ArithmeticOverflow)?;
+
+        let quotient = scaled / ciphertext_modulus;
+        let remainder = scaled % ciphertext_modulus;
+
+        // floor(x + 1/2), computed without doubling the remainder.
+        // This is a conservative bound for either sign under ties toward +infinity.
+        let rounded_bound = if remainder > (ciphertext_modulus - 1) / 2 {
+            quotient
+                .checked_add(1)
+                .ok_or(BoundError::ArithmeticOverflow)?
+        } else {
+            quotient
+        };
+
+        output[index] = AbsBound::new(rounded_bound.min(centered_limit));
+    }
+
+    Ok(output)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{tensor_component_bounds, AbsBound, BoundError};
+
+    use super::bfv_scaled_centered_tensor_component_bounds;
+
+    #[test]
+    fn scaled_centered_bounds_handle_even_modulus_and_rounding_ties() {
+        // t*D/Q = 1/2 for the first component; positive ties round upward.
+        assert_eq!(
+            bfv_scaled_centered_tensor_component_bounds(
+                [AbsBound::new(1), AbsBound::new(2), AbsBound::new(100)],
+                5,
+                10,
+            ),
+            Ok([AbsBound::new(1), AbsBound::new(1), AbsBound::new(5)])
+        );
+    }
+
+    #[test]
+    fn scaled_centered_bounds_handle_odd_modulus() {
+        assert_eq!(
+            bfv_scaled_centered_tensor_component_bounds(
+                [AbsBound::new(2), AbsBound::new(3), AbsBound::new(100)],
+                2,
+                9,
+            ),
+            Ok([AbsBound::new(0), AbsBound::new(1), AbsBound::new(4)])
+        );
+    }
+
+    #[test]
+    fn scaled_centered_bounds_handle_zero_inputs() {
+        assert_eq!(
+            bfv_scaled_centered_tensor_component_bounds([AbsBound::ZERO; 3], 3, 35,),
+            Ok([AbsBound::ZERO; 3])
+        );
+    }
+
+    #[test]
+    fn scaled_centered_bounds_reject_invalid_moduli() {
+        assert_eq!(
+            bfv_scaled_centered_tensor_component_bounds([AbsBound::ZERO; 3], 1, 35),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            bfv_scaled_centered_tensor_component_bounds([AbsBound::ZERO; 3], 35, 3),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn scaled_centered_bounds_detect_multiplication_overflow() {
+        assert_eq!(
+            bfv_scaled_centered_tensor_component_bounds(
+                [AbsBound::new(u128::MAX), AbsBound::ZERO, AbsBound::ZERO],
+                3,
+                35,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn three_component_tensor_product_returns_five_convolution_bounds() {
+        let result = super::tensor_component_bounds_for_three_component_ciphertexts(
+            [AbsBound::new(1), AbsBound::new(2), AbsBound::new(3)],
+            [AbsBound::new(4), AbsBound::new(5), AbsBound::new(6)],
+            2,
+        )
+        .unwrap();
+
+        assert_eq!(
+            result,
+            [
+                AbsBound::new(8),
+                AbsBound::new(26),
+                AbsBound::new(56),
+                AbsBound::new(54),
+                AbsBound::new(36),
+            ]
+        );
+    }
+
+    #[test]
+    fn three_component_tensor_product_detects_overflow() {
+        assert_eq!(
+            super::tensor_component_bounds_for_three_component_ciphertexts(
+                [AbsBound::new(u128::MAX), AbsBound::ZERO, AbsBound::ZERO],
+                [AbsBound::new(2), AbsBound::ZERO, AbsBound::ZERO],
+                1,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn five_component_scaled_bounds_round_and_clamp() {
+        assert_eq!(
+            super::bfv_scaled_centered_five_component_bounds(
+                [
+                    AbsBound::new(1),
+                    AbsBound::new(6),
+                    AbsBound::new(12),
+                    AbsBound::new(18),
+                    AbsBound::new(100),
+                ],
+                3,
+                35,
+            ),
+            Ok([
+                AbsBound::new(0),
+                AbsBound::new(1),
+                AbsBound::new(1),
+                AbsBound::new(2),
+                AbsBound::new(9),
+            ])
+        );
+    }
+
+    #[test]
+    fn five_component_scaled_bounds_preserve_positive_tie_rounding() {
+        assert_eq!(
+            super::bfv_scaled_centered_five_component_bounds([AbsBound::new(1); 5], 5, 10,),
+            Ok([AbsBound::new(1); 5])
+        );
+    }
+
+    #[test]
+    fn five_component_scaled_bounds_reject_invalid_moduli_and_overflow() {
+        assert_eq!(
+            super::bfv_scaled_centered_five_component_bounds([AbsBound::ZERO; 5], 1, 35,),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_scaled_centered_five_component_bounds(
+                [
+                    AbsBound::new(u128::MAX),
+                    AbsBound::ZERO,
+                    AbsBound::ZERO,
+                    AbsBound::ZERO,
+                    AbsBound::ZERO
+                ],
+                3,
+                35,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
 
     #[test]
     fn addition_uses_triangle_inequality() {
@@ -585,6 +1116,171 @@ mod tests {
     fn multiplication_pre_rounding_bound_rejects_overflow() {
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(2, 3, 35, u128::MAX, 1, 1, 1, 1,),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn five_component_phase_lift_includes_the_fourth_power_secret_term() {
+        // N=2, t=3, Q=35, Delta=11, S=2.
+        // Input 1 phase bound = 1 + 4 + 16 + 64 + 256 = 341;
+        // Z1=floor(341/35)=9.
+        // Input 2 has phase bound 0 and M2=1, so Z2=floor(11/35)=0.
+        // E_lift = 3*2*(9*11) = 594.
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                2,
+                3,
+                35,
+                2,
+                [1, 1, 1, 1, 1],
+                0,
+                0,
+                [0, 0, 0, 0, 0],
+                1,
+                0,
+            ),
+            Ok(594)
+        );
+    }
+
+    #[test]
+    fn five_component_phase_lift_is_zero_when_both_quotients_are_zero() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                2, 3, 35, 2, [0; 5], 1, 0, [0; 5], 1, 0,
+            ),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn five_component_phase_lift_rejects_invalid_dimensions_and_moduli() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                0, 3, 35, 1, [1; 5], 1, 0, [1; 5], 1, 0,
+            ),
+            Err(BoundError::ZeroRingDimension)
+        );
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                2, 1, 35, 1, [1; 5], 1, 0, [1; 5], 1, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                2, 35, 3, 1, [1; 5], 1, 0, [1; 5], 1, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn five_component_phase_lift_handles_zero_secret_without_intermediate_overflow() {
+        // With S=0, all positive-degree phase components contribute zero.
+        // The remaining numerator is below Q, so both lift quotients vanish.
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                2,
+                2,
+                u128::MAX,
+                0,
+                [0, 0, 0, 0, u128::MAX],
+                0,
+                0,
+                [0; 5],
+                0,
+                0,
+            ),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn five_component_phase_lift_detects_fourth_power_term_overflow() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                2,
+                3,
+                35,
+                2,
+                [0, 0, 0, 0, u128::MAX],
+                0,
+                0,
+                [0; 5],
+                0,
+                0,
+            ),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn three_component_phase_lift_includes_the_squared_secret_term() {
+        // N=2, t=3, Q=35, Delta=11, S=3.
+        // Input 1 numerator: 17 + 2*2*3 + 2^2*1*3^2 + 11 = 76; Z1=2.
+        // Input 2 numerator:  1 + 2*1*3 + 2^2*1*3^2 + 11 = 54; Z2=1.
+        // E_lift = 3*2*(2*11 + 1*11 + 35*2*1) = 618.
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                2, 3, 35, 3, 17, 2, 1, 1, 0, 1, 1, 1, 1, 0,
+            ),
+            Ok(618)
+        );
+    }
+
+    #[test]
+    fn three_component_phase_lift_is_zero_when_both_quotients_are_zero() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                2, 3, 35, 3, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0,
+            ),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn three_component_phase_lift_rejects_invalid_dimensions_and_moduli() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                0, 3, 35, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0,
+            ),
+            Err(BoundError::ZeroRingDimension)
+        );
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                2, 1, 35, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                2, 35, 3, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0,
+            ),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn three_component_phase_lift_detects_squared_component_overflow() {
+        assert_eq!(
+            super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                2,
+                3,
+                35,
+                1,
+                0,
+                0,
+                u128::MAX,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+            ),
             Err(BoundError::ArithmeticOverflow)
         );
     }
