@@ -94,15 +94,15 @@ E_{-}\leq E_1+E_2.
 \]
 
 If the plaintext sum or difference is reduced coefficientwise to a chosen centered representative, write
-\\[
-m_1\\pm m_2=m_{\\pm}+t\\ell_{\\pm},
-\\]
-where \\(\\ell_{\\pm}\\) is the integer quotient polynomial. Since \\(t\\Delta=Q-r\\), the phase relative to \\(\\Delta m_{\\pm}\\), modulo \\(Q\\), includes the deterministic correction \\(-r\\ell_{\\pm}\\). Thus a valid bound is
-\\[
-E_{\\pm}\\leq E_1+E_2+rL_{\\pm},\\qquad
-L_{\\pm}\\geq\\|\\ell_{\\pm}\\|_\\infty.
-\\]
-The quotient bound must be derived from the supported message domain. Omitting this term is justified only when the quotient is zero, \\(r=0\\), or a separate exact argument absorbs it.
+\[
+m_1\pm m_2=m_{\pm}+t\ell_{\pm},
+\]
+where \(\ell_{\pm}\) is the integer quotient polynomial. Since \(t\Delta=Q-r\), the phase relative to \(\Delta m_{\pm}\), modulo \(Q\), includes the deterministic correction \(-r\ell_{\pm}\). Thus a valid bound is
+\[
+E_{\pm}\leq E_1+E_2+rL_{\pm},\qquad
+L_{\pm}\geq\|\ell_{\pm}\|_\infty.
+\]
+The quotient bound must be derived from the supported message domain. Omitting this term is justified only when the quotient is zero, \(r=0\), or a separate exact argument absorbs it.
 
 ## 4. Raw tensor product before scale-and-round
 
@@ -195,38 +195,38 @@ Set \(\alpha=t/Q\). The deterministic discrepancy between the scaled message pro
 \[
 \delta_{\mathrm{scale}}=\alpha\Delta^2m_1m_2-\Delta m_{12}.
 \]
-Using \\(Q=t\\Delta+r\\), simplify the exact expression algebraically:
-\\[
-\\boxed{\\delta_{\mathrm{scale}}=-\\frac{\\Delta r}{Q}m_{12}
-+\\frac{t^2\\Delta^2}{Q}k.}
-\\]
-This identity retains both the floor-scale remainder and plaintext modular reduction. It must not be replaced by \\(\\delta_{\mathrm{scale}}=0\\) unless the relevant terms are proved to vanish.
+Using \(Q=t\Delta+r\), simplify the exact expression algebraically:
+\[
+\boxed{\delta_{\mathrm{scale}}=-\frac{\Delta r}{Q}m_{12}
++\frac{t^2\Delta^2}{Q}k.}
+\]
+This identity retains both the floor-scale remainder and plaintext modular reduction. It must not be replaced by \(\delta_{\mathrm{scale}}=0\) unless the relevant terms are proved to vanish.
 
 A computable conservative bound follows from message bounds. Suppose
-\\[
-\\|m_i\\|_\\infty\\leq M_i,\\qquad
-\\|m_{12}\\|_\\infty\\leq M_{12}.
-\\]
+\[
+\|m_i\|_\infty\leq M_i,\qquad
+\|m_{12}\|_\infty\leq M_{12}.
+\]
 The negacyclic product inequality gives
-\\[
-\\|m_1m_2\\|_\\infty\\leq NM_1M_2.
-\\]
-Since \\(tk=m_1m_2-m_{12}\\), it follows that
-\\[
-\\|k\\|_\\infty\\leq K:=
-\\frac{NM_1M_2+M_{12}}{t}.
-\\]
-The right-hand side need not be integral; it is an upper bound for the integer quotient coefficients. Since \\(Q=t\\Delta+r\\), the quotient coefficient satisfies
-\\[
-\\frac{t^2\\Delta^2}{Q}
-=Q-2r+\\frac{r^2}{Q}.
-\\]
-The integer term \\(Qk\\) vanishes in the phase modulo \\(Q\\). Thus the quotient contribution must be reduced before taking an absolute bound; its residual coefficient is \\(-2r+r^2/Q\\). Consequently,
-\\[
-\\boxed{E_{\\delta_{\mathrm{scale}}}\\leq
-\\frac{\\Delta r}{Q}M_{12}
-+\\left(2r-\\frac{r^2}{Q}\\right)K.}
-\\]
+\[
+\|m_1m_2\|_\infty\leq NM_1M_2.
+\]
+Since \(tk=m_1m_2-m_{12}\), it follows that
+\[
+\|k\|_\infty\leq K:=
+\frac{NM_1M_2+M_{12}}{t}.
+\]
+The right-hand side need not be integral; it is an upper bound for the integer quotient coefficients. Since \(Q=t\Delta+r\), the quotient coefficient satisfies
+\[
+\frac{t^2\Delta^2}{Q}
+=Q-2r+\frac{r^2}{Q}.
+\]
+The integer term \(Qk\) vanishes in the phase modulo \(Q\). Thus the quotient contribution must be reduced before taking an absolute bound; its residual coefficient is \(-2r+r^2/Q\). Consequently,
+\[
+\boxed{E_{\delta_{\mathrm{scale}}}\leq
+\frac{\Delta r}{Q}M_{12}
++\left(2r-\frac{r^2}{Q}\right)K.}
+\]
 The centered plaintext interval is \(\mathcal I_t=[-\lfloor t/2\rfloor,\lceil t/2\rceil-1]\). For even \(t\), the midpoint residue is represented by \(-t/2\). For this interval, \(M_{12}\leq\lfloor t/2\rfloor\). A tighter quotient bound may be substituted only after proof. In particular, when \(r=0\), the entire quotient contribution vanishes modulo \(Q\).
 
 ## 6. Componentwise scale-and-round and its error
