@@ -49,6 +49,28 @@ impl AbsBound {
     }
 }
 
+/// Derives the deterministic coefficientwise support bound for fresh
+/// BFV encryption phase error:
+///
+/// E_enc <= N*E_e*E_u + E_e1 + N*E_e2*S.
+///
+/// The inputs are caller-supplied support bounds. This function does not
+/// implement sampling or verify the provenance of those bounds.
+pub fn bfv_encryption_phase_error_bound(
+    ring_dimension: usize,
+    key_error_bound: AbsBound,
+    randomness_bound: AbsBound,
+    encryption_error_1_bound: AbsBound,
+    encryption_error_2_bound: AbsBound,
+    secret_coefficient_bound: AbsBound,
+) -> Result<AbsBound, BoundError> {
+    let eu = key_error_bound.negacyclic_product(randomness_bound, ring_dimension)?;
+    let e2s =
+        encryption_error_2_bound.negacyclic_product(secret_coefficient_bound, ring_dimension)?;
+
+    eu.add(encryption_error_1_bound)?.add(e2s)
+}
+
 /// Returns twice the conservative phase-error bound introduced by
 /// componentwise rounding of a three-component tensor ciphertext:
 ///
@@ -1484,5 +1506,73 @@ mod tests {
             AbsBound::new(u128::MAX).negacyclic_product(AbsBound::new(2), 1),
             Err(BoundError::ArithmeticOverflow)
         );
+    }
+}
+
+#[cfg(test)]
+mod encryption_error_bound_tests {
+    use super::*;
+
+    #[test]
+    fn derives_general_encryption_phase_error_bound() {
+        let bound = bfv_encryption_phase_error_bound(
+            4,
+            AbsBound::new(2),
+            AbsBound::new(3),
+            AbsBound::new(5),
+            AbsBound::new(7),
+            AbsBound::new(2),
+        )
+        .unwrap();
+
+        // 4*2*3 + 5 + 4*7*2 = 85.
+        assert_eq!(bound, AbsBound::new(85));
+    }
+
+    #[test]
+    fn candidate_ternary_and_cbd_supports_give_two_n_plus_one_eta() {
+        let n = 4u128;
+        let eta = 3u128;
+
+        let bound = bfv_encryption_phase_error_bound(
+            n as usize,
+            AbsBound::new(eta),
+            AbsBound::new(1),
+            AbsBound::new(eta),
+            AbsBound::new(eta),
+            AbsBound::new(1),
+        )
+        .unwrap();
+
+        assert_eq!(bound, AbsBound::new((2 * n + 1) * eta));
+        assert_eq!(bound, AbsBound::new(27));
+    }
+
+    #[test]
+    fn rejects_zero_ring_dimension() {
+        let result = bfv_encryption_phase_error_bound(
+            0,
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+        );
+
+        assert_eq!(result, Err(BoundError::ZeroRingDimension));
+    }
+
+    #[test]
+    fn detects_arithmetic_overflow() {
+        let result = bfv_encryption_phase_error_bound(
+            2,
+            AbsBound::new(u128::MAX),
+            AbsBound::new(2),
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+        );
+
+        assert_eq!(result, Err(BoundError::ArithmeticOverflow));
     }
 }
