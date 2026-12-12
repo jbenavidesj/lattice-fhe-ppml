@@ -1,82 +1,115 @@
-# Doctoral Paper 1 — restored research architecture and execution roadmap
+# Doctoral Paper 1 — current research architecture and execution roadmap
 
 ## Identity and separation
 
-This is the research plan for the doctoral thesis Paper 1:
+This document describes the research architecture for:
 
 **An Ultra-Efficient Lattice-Based Fully Homomorphic Encryption Scheme for Resource-Constrained Hardware Architectures**
 
-The implementation target remains software on general-purpose processors. The title does not authorize FPGA, ASIC, or dedicated-hardware work.
+The implementation target is software on general-purpose processors. FPGA, ASIC, and dedicated-hardware work are outside the agreed scope.
 
-This project is separate from the complementary publication, **“An Experimental RNS-BFV Implementation with Exact Integer-Lift Multiplication and Reproducible Correctness Audits.”** The two projects must not share manuscript identity, claims, experiment results, or silently imported parameter choices. The doctoral project may independently use an RNS-BFV architecture; that is not the same as copying the complementary paper's parameter set or experimental design.
+This project is distinct from the complementary publication **“An Experimental RNS-BFV Implementation with Exact Integer-Lift Multiplication and Reproducible Correctness Audits.”** Any shared mathematical technique must be independently justified for this doctoral paper. Parameters, experimental results, manuscript text, and claims must not be silently transferred between the two works.
 
-## Restored architecture
+## Research direction
 
-The agreed doctoral architecture is a **leveled RNS-BFV core** with three principal optimization mechanisms:
+The current construction direction is an exact-integer, BFV-family leveled FHE architecture.
 
-1. **AsymRed:** an exact modular-arithmetic reduction optimization, subject to its proven operand and modulus constraints. It is not a noise-reduction technique.
-2. **Explicit noise-budget management:** mathematically derived coefficient/noise bounds propagated through supported circuit operations.
-3. **Lazy relinearization:** defer relinearization where algebraically and operationally valid, then measure its effects on runtime, memory, key-switching work, and noise.
+The intended research mechanisms are:
 
-A real refresh/bootstrapping mechanism is a separate experimental extension, not part of the initial leveled core and not a prerequisite for the first correct implementation. Any refresh-frequency or speedup claim (including the previously discussed 34% hypothesis) remains unsubstantiated until measured; it must not be presented as a result.
+1. Exact modular arithmetic and RNS/CRT representation.
+2. Modular-reduction optimization, including AsymRed only at formally admissible call sites.
+3. Explicit coefficient and noise-bound propagation through supported operations.
+4. A mathematically specified multiplication and scale-and-round path.
+5. Eventual key switching and a controlled relinearization strategy, including investigation of deferred relinearization where valid.
 
-The central research contribution is not “implement BFV.” It is a mathematically specified and reproducibly evaluated RNS-BFV architecture that combines exact modular reduction, explicit noise-budget control, and a controlled lazy-relinearization strategy, with conventional arithmetic and immediate relinearization as baselines.
+Bootstrapping or refresh remains a separate extension. It is not implemented by the reference arithmetic modules and is not part of the currently validated functionality.
 
-## Experimental design
+## Current implementation architecture
 
-Use a controlled ablation so that the contribution of each mechanism is identifiable:
+The Cargo library exposes its root-level `lib.rs` and currently contains the following reference layers.
 
-| Configuration | Modular arithmetic | Relinearization policy |
-|---|---|---|
-| B0 | Conventional reference | Immediate |
-| B1 | AsymRed where formally admissible | Immediate |
-| B2 | Conventional reference | Lazy |
-| B3 | AsymRed where formally admissible | Lazy |
+### Arithmetic foundations
 
-Noise-budget management is recorded and enforced consistently across configurations; its effect is reported separately rather than conflated with modular-reduction speed.
+- Exact integer arithmetic and polynomial reference operations.
+- Generic single-modulus modular polynomial operations.
+- Negacyclic polynomial multiplication over RNS limbs.
+- Checked scalar modular reduction through AsymRed under its documented restrictions.
 
-Gadget-base choices are an independent experimental dimension. The previously discussed candidate set was \(B_g\in\{2^{22},2^{27},2^{32}\}\), but these are candidates for evaluation, not frozen choices. Their decomposition lengths, key sizes, key-switching costs, and noise effects must be derived for the independently selected parameter set.
+### Exact RNS and CRT reference path
 
-Hold the ring dimension, total ciphertext modulus, plaintext modulus, distributions, circuit, compiler, and machine constant across each ablation comparison. If an implementation constraint forces a change, report it explicitly and do not compare the runs as if they were controlled.
+- Multiprecision integer support through `big_uint32`.
+- Exact centered reconstruction and base extension.
+- Negacyclic tensor operations over RNS limbs.
+- Extended Q/P basis tensor-product construction.
+- Exact Q/P reconstruction, scale-and-round, and reduction back to Q residues.
 
-Primary measurements:
-- modular-reduction and base-conversion latency;
-- NTT and polynomial-multiplication latency;
-- total circuit-evaluation latency;
-- memory use and evaluation-key size;
-- key-switching/relinearization count and time;
-- coefficientwise noise bound and remaining correctness margin;
-- refresh/bootstrapping cost and frequency only in the separate extension.
+The Q/P reference path uses explicit basis validation and documented range conditions. The integrated path constructs Q and P representations from common centered integer representatives. Generic interfaces that accept independently supplied Q/P residues retain caller-side consistency preconditions.
 
-No performance claim is valid without reproducible measurements and a documented baseline. The earlier 34% refresh-related figure is only a hypothesis, not an established improvement.
+These components are exact arithmetic references. They are not evidence of a production NTT or a complete optimized BFV multiplication pipeline.
 
-## Mathematical and implementation gates
+### BFV reference and analysis layer
 
-Proceed in this order:
+- Reference decryption arithmetic for two- and three-component ciphertext representations.
+- Symbolic encryption-phase error analysis under candidate distributions and support bounds.
+- Addition, tensor-product, phase-lift, rounding, and decoding-margin bound helpers.
+- Documentation of the additional lift and plaintext scale discrepancies that arise in multiplication.
 
-1. **Preserve and verify the arithmetic foundations already built.** The 29-test Rust Playground harness covers reference arithmetic, AsymRed, integer polynomial arithmetic, and generic modular polynomial arithmetic. It is not a BFV implementation or an RNS validation.
-2. **Specify the RNS representation and exact CRT oracle.** Define pairwise-coprime limb moduli, their product, canonical/centered reconstruction, exact base conversion, and the bounds under which every conversion is valid. Do not reuse the complementary paper's values without an independent derivation.
-3. **Prove AsymRed call-site admissibility.** For every limb modulus, prove its required form/range, operand bound, and correctness. Check compatibility with NTT requirements. If a limb cannot satisfy both sets of conditions, do not force AsymRed onto it; retain the conventional exact reduction for that limb or revise the architecture with a documented proof.
-4. **Specify the leveled BFV variant.** Freeze the public-key convention, message embedding, encryption/decryption equations, ciphertext component layout, and RNS scale-and-round/base-conversion operations as one internally consistent variant.
-5. **Derive noise and correctness bounds.** Include encryption, addition, tensor multiplication, scale-and-round, key switching, and relinearization. Track coefficientwise bounds and prove the decryption inequality for the selected variant.
-6. **Specify gadget decomposition and lazy relinearization.** Prove the algebraic equivalence of deferred and immediate strategies, identify when a ciphertext may safely remain unrelinearized, and quantify the noise and component-count consequences.
-7. **Implement NTT and BFV multiplication.** Validate against the exact polynomial/CRT reference path before optimization.
-8. **Run security estimation.** Document the exact RLWE/RNS setting, distributions, estimator version, assumptions, and classical/quantum estimates before claiming a security level.
-9. **Benchmark the ablations.** Only after correctness and security gates are met, run controlled experiments and report all measurements and limitations.
-10. **Treat refresh as a separate extension.** Specify and validate it independently; do not merge speculative refresh benefits into the leveled-core claims.
+The construction and noise documents remain conditional on their stated distributions, representative conventions, component bounds, and circuit assumptions. They do not replace a complete implementation or a concrete parameter proof.
 
-## Current repository artifacts and their correct status
+## Current verification evidence
 
-- `asymred.rs`: verified scalar reduction component under its stated restricted modulus and input domain; not yet integrated into BFV.
-- `arithmetic_reference.rs`: exact integer reference operations; not ciphertext arithmetic.
-- `polynomial.rs`: exact integer negacyclic polynomial reference layer.
-- `modular_polynomial.rs`: generic single-modulus modular polynomial reference layer; not an RNS representation.
-- `integration_test_playground.rs`: integrated module-level test harness; 29 tests reported passing by the user in Rust Playground. This is not `cargo test`, not an RNS test, and not end-to-end BFV validation.
-- `bfv_construction_foundations.md` and `bfv_decryption_correctness.md`: preliminary mathematical notes. They must be specialized to the chosen RNS-BFV variant before implementation; the single-modulus scale-and-round derivation must not be treated as a complete RNS base-conversion proof.
-- `parameter_specification.md`: working document to be aligned with this restored architecture. All exact moduli, ring dimension, distributions, and security targets remain subject to independent derivation.
+The latest reported native Rust library test run completed with:
 
-## Immediate next task
+- 156 tests passed;
+- 0 failed;
+- `cargo fmt --check` passed;
+- `git diff --check` passed.
 
-Stop adding generic arithmetic modules. The next task is to specify the RNS arithmetic layer and exact CRT reference oracle, including the relationships among the limb moduli, total modulus, NTT roots, and AsymRed's admissible modulus form. This is the necessary bridge between the already tested scalar arithmetic and the leveled RNS-BFV construction.
+The reported benchmark example measures selected reference operations, including RNS negacyclic tensor multiplication, multiprecision base extension, and integrated Q/P tensor-product plus scale-and-round.
 
-No GitHub Actions are to be run without the user's explicit permission.
+These are module/reference-path measurements. They are not end-to-end FHE benchmarks and do not establish a speedup over a conventional BFV implementation.
+
+## Current limitations
+
+The repository does not yet establish:
+
+- complete key generation and encryption;
+- a production NTT implementation;
+- functional key switching or relinearization;
+- a complete leveled BFV evaluator for application circuits;
+- an end-to-end encrypted workload with a complete correctness argument;
+- a concrete parameter set with a recognized security estimate;
+- constant-time or side-channel-resistant execution;
+- bootstrapping or refresh.
+
+The existence of decryption-reference code does not imply that key generation and encryption are implemented. The existence of noise-bound helpers does not imply that every circuit operation has a validated bound ledger. The existence of a Q/P multiplication reference path does not imply a complete BFV multiplication and relinearization implementation.
+
+## Execution roadmap
+
+Proceed through the following gates without adding unrelated generic arithmetic modules.
+
+1. **Consolidate the construction specification.** Reconcile the public-key convention, secret and error distributions, plaintext embedding, ciphertext representation, decryption equation, and supported operations.
+2. **Freeze a candidate parameter architecture.** Select ring dimension, plaintext modulus, ciphertext modulus or RNS basis, and any transform requirements from a declared workload and independent security analysis.
+3. **Close the correctness analysis.** Derive and validate the node-by-node plaintext and ciphertext bounds for the intended circuit family, including multiplication lifts, scale-and-round, and all required component bounds.
+4. **Prove optimization admissibility.** Establish the exact operand and modulus conditions for every AsymRed call site. Do not force the optimization onto incompatible moduli.
+5. **Implement missing construction operations.** Specify and implement key generation, encryption, and the missing evaluation-key mechanisms under one consistent BFV variant.
+6. **Implement and validate the transform path.** If NTT is selected, specify roots, transform conventions, inverse scaling, and per-modulus compatibility. Differentially validate against the exact reference path.
+7. **Implement relinearization and evaluate deferred strategies.** Specify gadget decomposition, evaluation keys, key-switching errors, component growth, and correctness conditions before benchmarking policy differences.
+8. **Complete end-to-end validation.** Evaluate declared encrypted workloads and compare decrypted outputs with independent exact-integer oracles.
+9. **Estimate security.** Document the precise RLWE setting, distributions, parameter set, estimator version, assumptions, and classical/quantum estimates before making security claims.
+10. **Run controlled performance experiments.** Use reproducible baselines and ablations only after the relevant correctness and security gates are met.
+11. **Consider bootstrapping separately.** Specify, implement, and validate it as a distinct extension rather than implying it exists in the current core.
+
+## Experimental discipline
+
+Hold the ring dimension, modulus architecture, plaintext modulus, distributions, circuit, compiler, and machine constant when comparing optimization variants. Report any unavoidable differences.
+
+Measure only what the implementation actually performs. Component latency, memory use, evaluation-key size, noise bounds, and complete circuit latency are distinct metrics.
+
+No speedup, refresh-frequency reduction, or security claim is established by the current reference tests or benchmark example.
+
+## Repository governance
+
+Every new artifact must directly support this doctoral Paper 1. Do not merge the complementary publication into this repository. Do not claim complete FHE, security, constant-time behavior, or production readiness without corresponding implementation and evidence.
+
+No GitHub Actions execution is authorized by this roadmap unless the researcher explicitly requests it.

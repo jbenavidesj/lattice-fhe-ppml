@@ -1,49 +1,74 @@
-# FHE integration audit — repository state and prerequisites
+# FHE integration audit — current repository state and remaining prerequisites
 
 ## Audit basis
 
-This assessment is based on the repository's default branch contents at the time of review. It is a repository-structure and source review; no CI workflow or new test execution was triggered.
+This document records the current repository-level implementation status based on the Rust package structure, the documented modules, and the reported native test results.
+
+The Cargo package is named `lattice-fhe-ppml`, uses Rust edition 2021, and exposes its library through the root-level `lib.rs`.
+
+The reported native library test suite completed with 156 passing tests and zero failures. Formatting and whitespace checks were also reported successful. This is a record of module-level validation, not an end-to-end FHE certification.
 
 ## Observed implementation state
 
-The repository currently contains:
+The repository contains reference components in the following areas:
 
-- `asymred.rs`: a scalar modular-reduction routine for moduli of the form (q=2^w-delta), restricted to (w\in\{54,55\}), with a checked public wrapper and five unit tests;
-- `docs/asymred_proof.md`: a correctness argument for that scalar routine under its stated input bounds;
-- `docs/asymred_rust_test_record.md`: a record of the five passing tests executed in Rust Playground.
+- Exact integer and negacyclic polynomial arithmetic.
+- Generic single-modulus modular polynomial arithmetic.
+- AsymRed scalar modular reduction under its documented modulus and operand restrictions.
+- RNS negacyclic tensor arithmetic.
+- Multiprecision integer arithmetic and exact centered CRT base extension.
+- Extended Q/P basis tensor-product construction.
+- Exact Q/P reconstruction and scale-and-round reference operations.
+- Two- and three-component BFV reference decryption arithmetic.
+- Symbolic and checked noise-bound and decoding-margin helpers.
+- Documentation of construction assumptions, encryption-phase bounds, multiplication lifts, and correctness constraints.
+- A reference benchmark for selected arithmetic operations.
 
-The repository does not currently contain a Cargo manifest, a Rust `src/` module tree, polynomial or ring arithmetic, an NTT implementation, key generation, encryption, decryption, homomorphic evaluation, noise tracking, or an FHE-level test suite.
+The Q/P reference path includes basis validation, exact multiprecision reconstruction, and explicit range checks. The integrated tensor-product path constructs both basis representations from common centered integer representatives. Generic interfaces that accept Q/P residues independently cannot, by themselves, prove that those residues encode the same integers; their documented caller preconditions remain relevant.
 
-## Integration conclusion
+## Integration assessment
 
-AsymRed is presently a standalone arithmetic component. The repository does not yet contain an FHE implementation into which it can be integrated. It would therefore be inaccurate to describe the current code as an FHE scheme, an end-to-end implementation, or an experimentally evaluated FHE system.
+The repository has progressed beyond a standalone scalar arithmetic component. It now contains a substantial set of BFV/RNS reference arithmetic modules and mathematical analyses.
 
-The current AsymRed proof and tests establish a bounded scalar modular-reduction result only. They do not establish that the tested moduli are suitable for a selected polynomial ring or transform, nor that the routine is appropriate for every arithmetic path in a future FHE implementation.
+However, these components do not yet form a complete BFV or FHE implementation.
 
-## Required decisions before implementation integration
+In particular, the current evidence does not establish:
 
-The next technical step should be a documented parameter specification, before adding more implementation code. At minimum it must fix:
+- complete key generation and encryption;
+- a production NTT implementation;
+- functional key switching and relinearization;
+- complete leveled circuit evaluation;
+- end-to-end encrypted application correctness;
+- a concrete parameter set with a recognized security estimate;
+- constant-time execution or side-channel resistance;
+- bootstrapping or refresh.
 
-1. **Ring definition:** the polynomial ring and quotient, for example whether the construction uses a negacyclic ring (\mathbb{Z}_q[X]/(X^N+1)). This is a design choice, not yet established by the repository.
-2. **Polynomial degree:** the selected (N), with its correctness, security, and computational rationale.
-3. **Modulus set:** the exact modulus or moduli (q_i), their bit widths, and their relationship to the AsymRed form (2^w-\delta).
-4. **Transform compatibility:** if an NTT is selected, verify the required roots of unity and divisibility conditions for every modulus and the chosen (N). Do not assume an arbitrary (2^w-\delta) modulus is NTT-compatible.
-5. **Arithmetic contract:** specify operand ranges for addition, multiplication, accumulation, reduction, and any CRT/RNS reconstruction. Confirm that every call to AsymRed satisfies its checked input domain (0\le z\le(q-1)^2).
-6. **FHE construction:** identify the actual scheme family, ciphertext and key representations, noise model, correctness condition, and security assumptions before implementing key generation or encryption.
-7. **Validation plan:** define unit, property, differential, and end-to-end tests, and separate correctness evidence from performance and security claims.
+Reference decryption code is not a substitute for key generation and encryption. Noise-bound helpers are conditional on their documented input bounds and do not automatically establish a valid bound ledger for arbitrary circuits. Exact Q/P arithmetic is not, by itself, a complete BFV multiplication/evaluation pipeline.
 
-## Recommended implementation sequence
+## Validation evidence and its limits
 
-1. Freeze and document the ring and parameter specification.
-2. Add a small, independently testable polynomial-arithmetic layer with explicit coefficient bounds.
-3. Integrate modular reduction only at call sites whose operand bounds have been proved to satisfy the AsymRed contract.
-4. Add reference comparisons for polynomial operations.
-5. Only then implement and test the selected encryption and homomorphic-evaluation pipeline.
+The latest reported native library suite contains 156 passing tests. These tests validate the behaviors exercised by their test cases and the assumptions encoded in the corresponding modules.
+
+The reference benchmark measures selected arithmetic operations. It must not be interpreted as a complete FHE benchmark or as evidence of a performance improvement over another scheme.
+
+No security estimate or security proof is established by the test suite.
+
+## Remaining integration gates
+
+1. Reconcile the construction documents into one fully specified BFV variant.
+2. Select ring and modulus parameters from a declared workload, correctness analysis, and security estimate.
+3. Implement key generation and encryption consistently with the selected construction.
+4. Complete the circuit-level noise and correctness ledger, including all multiplication and evaluation-key contributions.
+5. Specify and implement key switching and relinearization, including any deferred-relinearization policy.
+6. Implement an NTT only if its roots and modulus compatibility are proved for every selected limb.
+7. Validate complete encrypted workloads against independent exact-integer oracles.
+8. Perform a recognized security estimation before making security claims.
+9. Benchmark complete workloads against controlled baselines only after correctness and security requirements are addressed.
 
 ## Scope guardrails
 
-- Keep the current target as software on general-purpose processors.
-- Do not introduce FPGA, ASIC, or dedicated-hardware claims.
-- Do not claim constant-time behavior or side-channel resistance without separate evidence.
-- Do not claim FHE security, functional completeness, or performance from scalar reduction tests.
-- Do not trigger GitHub Actions as part of this audit.
+- This is doctoral thesis Paper 1, not the complementary RNS-BFV publication.
+- The implementation target is software on general-purpose processors.
+- Do not claim complete FHE functionality, security, constant-time execution, side-channel resistance, or performance superiority without corresponding evidence.
+- Do not infer implementation status from a mathematical specification alone.
+- Do not run GitHub Actions without explicit researcher authorization.
