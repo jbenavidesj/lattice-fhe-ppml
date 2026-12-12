@@ -87,6 +87,48 @@ mod tests {
     }
 
     #[test]
+    fn exhaustive_scalar_profile_proves_plaintext_no_wrap_bound() {
+        const MAX_ABS_RESULT: i128 = 11_110;
+        const PLAINTEXT_MODULUS: i128 = 22_221;
+
+        assert!(PLAINTEXT_MODULUS > 2 * MAX_ABS_RESULT);
+
+        for a0 in -10i128..=10 {
+            for a1 in -10i128..=10 {
+                for a2 in -10i128..=10 {
+                    for a3 in -10i128..=10 {
+                        let coefficients = [a0, a1, a2, a3];
+
+                        for x in -10i128..=10 {
+                            let horner = evaluate_integer_polynomial(&coefficients, x).unwrap();
+
+                            let mut direct = 0i128;
+                            let mut power = 1i128;
+
+                            for &coefficient in &coefficients {
+                                direct = direct
+                                    .checked_add(coefficient.checked_mul(power).unwrap())
+                                    .unwrap();
+                                power = power.checked_mul(x).unwrap();
+                            }
+
+                            assert_eq!(horner, direct);
+                            assert!(
+                                horner.abs() <= MAX_ABS_RESULT,
+                                "bound exceeded: x={x}, coefficients={coefficients:?}"
+                            );
+                            assert!(
+                                (-PLAINTEXT_MODULUS / 2..=PLAINTEXT_MODULUS / 2).contains(&horner),
+                                "plaintext wrap: result={horner}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn negacyclic_reference_product_n4() {
         let a = [1, 2, 3, 4];
         let b = [5, 6, 7, 8];
