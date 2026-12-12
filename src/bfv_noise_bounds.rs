@@ -71,6 +71,39 @@ pub fn bfv_encryption_phase_error_bound(
     eu.add(encryption_error_1_bound)?.add(e2s)
 }
 
+/// Checks the strict initial BFV decryption condition:
+/// t*E_enc + (Q mod t)*floor(t/2) < Q/2.
+///
+/// The doubled comparison avoids fractional arithmetic.
+/// This checks the full centered plaintext interval.
+pub fn bfv_initial_decryption_margin_holds(
+    encryption_error_bound: AbsBound,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+) -> Result<bool, BoundError> {
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let remainder = ciphertext_modulus % plaintext_modulus;
+    let message_bound = plaintext_modulus / 2;
+
+    let scaled_error = plaintext_modulus
+        .checked_mul(encryption_error_bound.value())
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let remainder_term = remainder
+        .checked_mul(message_bound)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let doubled_lhs = scaled_error
+        .checked_add(remainder_term)
+        .and_then(|v| v.checked_mul(2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    Ok(doubled_lhs < ciphertext_modulus)
+}
+
 /// Returns twice the conservative phase-error bound introduced by
 /// componentwise rounding of a three-component tensor ciphertext:
 ///
@@ -1574,5 +1607,55 @@ mod encryption_error_bound_tests {
         );
 
         assert_eq!(result, Err(BoundError::ArithmeticOverflow));
+    }
+}
+
+#[cfg(test)]
+mod initial_decryption_margin_tests {
+    use super::*;
+
+    #[test]
+    fn initial_margin_accepts_strictly_valid_case() {
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(1), 3, 11),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn initial_margin_rejects_insufficient_margin() {
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(2), 3, 11),
+            Ok(false)
+        );
+    }
+
+    #[test]
+    fn initial_margin_uses_strict_inequality() {
+        // 2*(2*2) == 8, which is not less than Q=8.
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(2), 2, 8),
+            Ok(false)
+        );
+    }
+
+    #[test]
+    fn initial_margin_rejects_invalid_moduli() {
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(1), 1, 8),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(1), 5, 4),
+            Err(BoundError::InvalidModulus)
+        );
+    }
+
+    #[test]
+    fn initial_margin_detects_overflow() {
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(2), u128::MAX, u128::MAX),
+            Err(BoundError::ArithmeticOverflow)
+        );
     }
 }
