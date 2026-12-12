@@ -1686,6 +1686,31 @@ mod initial_decryption_margin_tests {
     }
 
     #[test]
+    fn encryption_error_bound_composes_with_initial_decryption_margin() {
+        let encryption_error = bfv_encryption_phase_error_bound(
+            4,
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+            AbsBound::new(1),
+        )
+        .unwrap();
+
+        assert_eq!(encryption_error, AbsBound::new(9));
+
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(encryption_error, 3, 50),
+            Ok(false)
+        );
+
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(encryption_error, 3, 200),
+            Ok(true)
+        );
+    }
+
+    #[test]
     fn initial_margin_detects_overflow() {
         assert_eq!(
             bfv_initial_decryption_margin_holds(AbsBound::new(2), u128::MAX, u128::MAX),
