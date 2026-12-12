@@ -1668,6 +1668,24 @@ mod initial_decryption_margin_tests {
     }
 
     #[test]
+    fn initial_margin_matches_exhaustive_integer_oracle() {
+        for t in 2u128..=40 {
+            for q in t..=160 {
+                for error in 0u128..=80 {
+                    let remainder = q % t;
+                    let message_bound = t / 2;
+                    let expected = 2 * (t * error + remainder * message_bound) < q;
+
+                    let actual =
+                        bfv_initial_decryption_margin_holds(AbsBound::new(error), t, q).unwrap();
+
+                    assert_eq!(actual, expected, "Mismatch: t={t}, Q={q}, E_enc={error}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn initial_margin_detects_overflow() {
         assert_eq!(
             bfv_initial_decryption_margin_holds(AbsBound::new(2), u128::MAX, u128::MAX),
