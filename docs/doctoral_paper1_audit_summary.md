@@ -29,7 +29,7 @@ The analysis accounts for the additional components and the lift contribution. T
 
 **Conclusion:** approved for the stated mathematical and implementation scope. The result remains conditional on valid input component bounds and the documented representative conventions.
 
-### Audit 2 — Complete BFV noise recurrence
+### Audit 2 — Documented BFV noise recurrence
 
 The recurrence was reviewed for its separately accounted contributions, including pre-rounding error, phase-lift error, componentwise rounding, and the strict decoding margin.
 
@@ -65,6 +65,9 @@ The following verification commands were executed successfully:
 | Multiprecision RNS base-extension module tests | 12 passed |
 | BFV reference decryption module tests | 5 passed |
 | Complete library unit-test suite (`cargo test --lib`) | 156 passed |
+| Formatting check (`cargo fmt --check`) | Passed |
+| Whitespace/error check (`git diff --check`) | Passed |
+| Git working tree after validation | Clean; branch synchronized with origin/main |
 
 All executed tests reported zero failures.
 
