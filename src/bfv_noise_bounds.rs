@@ -1652,6 +1652,22 @@ mod initial_decryption_margin_tests {
     }
 
     #[test]
+    fn initial_margin_accepts_zero_remainder() {
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::new(1), 4, 12),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn initial_margin_accepts_zero_encryption_error() {
+        assert_eq!(
+            bfv_initial_decryption_margin_holds(AbsBound::ZERO, 3, 11),
+            Ok(true)
+        );
+    }
+
+    #[test]
     fn initial_margin_detects_overflow() {
         assert_eq!(
             bfv_initial_decryption_margin_holds(AbsBound::new(2), u128::MAX, u128::MAX),
