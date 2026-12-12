@@ -1144,6 +1144,50 @@ mod tests {
     }
 
     #[test]
+    fn multiplication_pre_rounding_bound_matches_independent_rational_oracle_exhaustively() {
+        for n in 1u128..=3 {
+            for t in 2u128..=10 {
+                for q in t..=10 {
+                    let delta = q / t;
+                    let r = q % t;
+
+                    for m1 in 0u128..=2 {
+                        for m2 in 0u128..=2 {
+                            for e1 in 0u128..=2 {
+                                for e2 in 0u128..=2 {
+                                    for m12 in 0u128..=2 {
+                                        let cross = n * (delta * (m1 * e2 + m2 * e1) + e1 * e2);
+                                        let k_num = n * m1 * m2 + m12;
+
+                                        let numerator = t * t * cross
+                                            + t * delta * r * m12
+                                            + (2 * r * q - r * r) * k_num;
+                                        let denominator = q * t;
+
+                                        let expected = numerator / denominator
+                                            + u128::from(numerator % denominator != 0);
+
+                                        let actual =
+                                            super::bfv_multiplication_pre_rounding_error_bound(
+                                                n as usize, t, q, m1, m2, e1, e2, m12,
+                                            )
+                                            .unwrap();
+
+                                        assert_eq!(
+                                            actual, expected,
+                                            "N={n}, t={t}, Q={q}, M1={m1}, M2={m2}, E1={e1}, E2={e2}, M12={m12}"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn multiplication_pre_rounding_bound_includes_phase_cross_terms() {
         // N=1, t=2, Q=8 => Delta=4,r=0.
         // C=4*(2*7+5*3)+1*3*7=137; t*C/Q=34.25.
@@ -1720,5 +1764,130 @@ mod initial_decryption_margin_tests {
             bfv_initial_decryption_margin_holds(AbsBound::new(2), u128::MAX, u128::MAX),
             Err(BoundError::ArithmeticOverflow)
         );
+    }
+
+    #[test]
+    fn three_component_phase_lift_bound_matches_integer_oracle() {
+        const N: usize = 2;
+        const T: i128 = 3;
+        const Q: i128 = 35;
+        const DELTA: i128 = Q / T;
+
+        fn negacyclic(a: &[i128], b: &[i128]) -> Vec<i128> {
+            let n = a.len();
+            let mut out = vec![0i128; n];
+            for i in 0..n {
+                for j in 0..n {
+                    let d = i + j;
+                    out[d % n] += if d >= n { -a[i] * b[j] } else { a[i] * b[j] };
+                }
+            }
+            out
+        }
+
+        fn max_abs(a: &[i128]) -> u128 {
+            a.iter().map(|x| x.abs() as u128).max().unwrap_or(0)
+        }
+
+        fn centered(x: i128) -> i128 {
+            let r = x.rem_euclid(Q);
+            if r > (Q - 1) / 2 {
+                r - Q
+            } else {
+                r
+            }
+        }
+
+        struct Sample {
+            b0: u128,
+            b1: u128,
+            b2: u128,
+            m: u128,
+            e: u128,
+            z: Vec<i128>,
+            error: Vec<i128>,
+        }
+
+        let polys = [
+            vec![0, 0],
+            vec![1, -1],
+            vec![-2, 1],
+            vec![3, -2],
+            vec![-3, 3],
+        ];
+
+        let secrets = [
+            vec![0, 0],
+            vec![1, 0],
+            vec![1, -1],
+            vec![2, -1],
+            vec![-2, 2],
+        ];
+
+        let mut samples = Vec::new();
+
+        for c0 in &polys {
+            for c1 in &polys {
+                for c2 in &polys {
+                    for secret in &secrets {
+                        let s2 = negacyclic(secret, secret);
+                        let mut phase = c0.clone();
+
+                        for (x, y) in phase.iter_mut().zip(negacyclic(c1, secret)) {
+                            *x += y;
+                        }
+                        for (x, y) in phase.iter_mut().zip(negacyclic(c2, &s2)) {
+                            *x += y;
+                        }
+
+                        for message in &polys {
+                            let mut z = Vec::new();
+                            let mut error = Vec::new();
+
+                            for i in 0..N {
+                                let residual = phase[i] - DELTA * message[i];
+                                let e = centered(residual);
+                                let quotient = (residual - e) / Q;
+                                error.push(e);
+                                z.push(quotient);
+                            }
+
+                            samples.push(Sample {
+                                b0: max_abs(c0),
+                                b1: max_abs(c1),
+                                b2: max_abs(c2),
+                                m: max_abs(message),
+                                e: max_abs(&error),
+                                z,
+                                error,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        for a in &samples {
+            for b in &samples {
+                let bound = super::bfv_phase_lift_error_bound_for_three_component_ciphertexts(
+                    N, T as u128, Q as u128, 2, a.b0, a.b1, a.b2, a.m, a.e, b.b0, b.b1, b.b2, b.m,
+                    b.e,
+                )
+                .unwrap();
+
+                let z1e2 = negacyclic(&a.z, &b.error);
+                let z2e1 = negacyclic(&b.z, &a.error);
+                let z1z2 = negacyclic(&a.z, &b.z);
+
+                for i in 0..N {
+                    let actual = T * (z1e2[i] + z2e1[i] + Q * z1z2[i]);
+
+                    assert!(
+                        actual.abs() as u128 <= bound,
+                        "Lift bound violation: actual={actual}, bound={bound}"
+                    );
+                }
+            }
+        }
     }
 }
