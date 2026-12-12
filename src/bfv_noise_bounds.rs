@@ -1687,20 +1687,24 @@ mod initial_decryption_margin_tests {
 
     #[test]
     fn encryption_error_bound_composes_with_initial_decryption_margin() {
+        let n = 4usize;
+        let eta = 3u128;
+
         let encryption_error = bfv_encryption_phase_error_bound(
-            4,
+            n,
+            AbsBound::new(eta),
             AbsBound::new(1),
-            AbsBound::new(1),
-            AbsBound::new(1),
-            AbsBound::new(1),
+            AbsBound::new(eta),
+            AbsBound::new(eta),
             AbsBound::new(1),
         )
         .unwrap();
 
-        assert_eq!(encryption_error, AbsBound::new(9));
+        assert_eq!(encryption_error, AbsBound::new(27));
+        assert_eq!(encryption_error, AbsBound::new((2 * n as u128 + 1) * eta));
 
         assert_eq!(
-            bfv_initial_decryption_margin_holds(encryption_error, 3, 50),
+            bfv_initial_decryption_margin_holds(encryption_error, 3, 100),
             Ok(false)
         );
 
