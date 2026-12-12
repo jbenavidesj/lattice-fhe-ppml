@@ -1,6 +1,6 @@
 # Doctoral Paper 1 — Consolidated Technical Audit Summary
 
-**Date:** 2026-12-11
+**Date:** 2026-12-12
 **Scope:** BFV arithmetic, noise bounds, RNS reconstruction, circuit-level propagation, and independent verification.
 
 ## 1. Purpose and scope
@@ -64,7 +64,7 @@ The following verification commands were executed successfully:
 | Independent rational oracle for pre-rounding bounds | 153,600 combinations passed |
 | Multiprecision RNS base-extension module tests | 12 passed |
 | BFV reference decryption module tests | 5 passed |
-| Complete library unit-test suite (`cargo test --lib`) | 140 passed |
+| Complete library unit-test suite (`cargo test --lib`) | 156 passed |
 
 All executed tests reported zero failures.
 
@@ -92,7 +92,7 @@ The audits retain the following boundaries:
 
 The five audits support the mathematical and implementation claims within their explicitly reviewed scope.
 
-The strongest verification evidence consists of the independent rational pre-rounding oracle, the multiprecision RNS tests, the reference decryption tests, and the 140 passing library unit tests.
+The strongest verification evidence consists of the independent rational pre-rounding oracle, the multiprecision RNS tests, the reference decryption tests, and the 156 passing library unit tests.
 
 The results justify continuing the Paper 1 arithmetic and correctness work while preserving the limitations above. They do not justify describing the repository as a complete, secure, or fully parameterized FHE scheme.
 

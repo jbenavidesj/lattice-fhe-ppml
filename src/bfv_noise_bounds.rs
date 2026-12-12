@@ -1,8 +1,9 @@
 //! Conservative coefficientwise absolute-bound arithmetic for doctoral Paper 1.
 //!
-//! These primitives are the arithmetic substrate for a later BFV noise ledger.
-//! They do not, by themselves, model encryption error, decryption phase noise,
-//! plaintext wrap terms, or the selected BFV variant.
+//! Provides checked coefficientwise bounds for selected BFV encryption,
+//! multiplication, phase-lift, and decoding-margin terms. It does not implement
+//! sampling or encryption, establish caller-supplied bound provenance, or prove
+//! a complete BFV scheme or its cryptographic security.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AbsBound(u128);

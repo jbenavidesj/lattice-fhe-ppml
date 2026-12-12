@@ -201,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn even_product_midpoint_uses_negative_tie() {
+    fn even_product_max_residue_decodes_as_negative_half() {
         let source = [2, 3, 5];
         let target = [7, 11];
         let got = exact_centered_base_extend_u128(&[1, 0, 0], &source, &target).unwrap();
