@@ -25,3 +25,6 @@ pub mod bfv_noise_bounds;
 pub mod bfv_scale_round;
 #[path = "src/bfv_tensor_scale_round.rs"]
 pub mod bfv_tensor_scale_round;
+
+#[path = "src/bfv_encryption_reference.rs"]
+pub mod bfv_encryption_reference;
