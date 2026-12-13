@@ -1408,6 +1408,127 @@ mod tests {
     }
 
     #[test]
+    fn two_component_phase_lift_bound_matches_integer_oracle() {
+        const N: usize = 2;
+        const T: i128 = 3;
+        const Q: i128 = 35;
+        const DELTA: i128 = Q / T;
+
+        fn negacyclic(a: &[i128], b: &[i128]) -> Vec<i128> {
+            let n = a.len();
+            let mut out = vec![0i128; n];
+            for i in 0..n {
+                for j in 0..n {
+                    let d = i + j;
+                    out[d % n] += if d >= n { -a[i] * b[j] } else { a[i] * b[j] };
+                }
+            }
+            out
+        }
+
+        fn max_abs(a: &[i128]) -> u128 {
+            a.iter().map(|x| x.abs() as u128).max().unwrap_or(0)
+        }
+
+        fn centered(x: i128) -> i128 {
+            let r = x.rem_euclid(Q);
+            if r > (Q - 1) / 2 {
+                r - Q
+            } else {
+                r
+            }
+        }
+
+        struct Sample {
+            b0: u128,
+            b1: u128,
+            m: u128,
+            e: u128,
+            z: Vec<i128>,
+            error: Vec<i128>,
+            message: Vec<i128>,
+        }
+
+        let polys = [
+            vec![0, 0],
+            vec![1, -1],
+            vec![-2, 1],
+            vec![3, -2],
+            vec![-3, 3],
+        ];
+        let secrets = [
+            vec![0, 0],
+            vec![1, 0],
+            vec![1, -1],
+            vec![2, -1],
+            vec![-2, 2],
+        ];
+
+        let mut samples = Vec::new();
+
+        for c0 in &polys {
+            for c1 in &polys {
+                for secret in &secrets {
+                    let mut phase = c0.clone();
+                    for (x, y) in phase.iter_mut().zip(negacyclic(c1, secret)) {
+                        *x += y;
+                    }
+
+                    for message in &polys {
+                        let mut z = Vec::new();
+                        let mut error = Vec::new();
+
+                        for i in 0..N {
+                            let residual = phase[i] - DELTA * message[i];
+                            let e = centered(residual);
+                            let quotient = (residual - e) / Q;
+                            error.push(e);
+                            z.push(quotient);
+                        }
+
+                        samples.push(Sample {
+                            b0: max_abs(c0),
+                            b1: max_abs(c1),
+                            m: max_abs(message),
+                            e: max_abs(&error),
+                            z,
+                            error,
+                            message: message.clone(),
+                        });
+                    }
+                }
+            }
+        }
+
+        assert_eq!(samples.len(), 625);
+
+        for a in &samples {
+            for b in &samples {
+                let bound = super::bfv_phase_lift_error_bound(
+                    N, T as u128, Q as u128, 2, a.b0, a.b1, a.m, a.e, b.b0, b.b1, b.m, b.e,
+                )
+                .unwrap();
+
+                let z1m2 = negacyclic(&a.z, &b.message);
+                let z1e2 = negacyclic(&a.z, &b.error);
+                let z2m1 = negacyclic(&b.z, &a.message);
+                let z2e1 = negacyclic(&b.z, &a.error);
+                let z1z2 = negacyclic(&a.z, &b.z);
+
+                for i in 0..N {
+                    let actual =
+                        T * (DELTA * (z1m2[i] + z2m1[i]) + z1e2[i] + z2e1[i] + Q * z1z2[i]);
+
+                    assert!(
+                        actual.abs() as u128 <= bound,
+                        "Two-component lift bound violation: actual={actual}, bound={bound}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn centered_component_fallback_matches_explicit_half_modulus_bounds() {
         let automatic =
             super::bfv_phase_lift_error_bound_for_centered_components(2, 3, 35, 3, 1, 0, 1, 0);
