@@ -1808,6 +1808,7 @@ mod initial_decryption_margin_tests {
             e: u128,
             z: Vec<i128>,
             error: Vec<i128>,
+            message: Vec<i128>,
         }
 
         let polys = [
@@ -1862,6 +1863,7 @@ mod initial_decryption_margin_tests {
                                 e: max_abs(&error),
                                 z,
                                 error,
+                                message: message.clone(),
                             });
                         }
                     }
@@ -1880,9 +1882,12 @@ mod initial_decryption_margin_tests {
                 let z1e2 = negacyclic(&a.z, &b.error);
                 let z2e1 = negacyclic(&b.z, &a.error);
                 let z1z2 = negacyclic(&a.z, &b.z);
+                let z1m2 = negacyclic(&a.z, &b.message);
+                let z2m1 = negacyclic(&b.z, &a.message);
 
                 for i in 0..N {
-                    let actual = T * (z1e2[i] + z2e1[i] + Q * z1z2[i]);
+                    let actual =
+                        T * (DELTA * (z1m2[i] + z2m1[i]) + z1e2[i] + z2e1[i] + Q * z1z2[i]);
 
                     assert!(
                         actual.abs() as u128 <= bound,
