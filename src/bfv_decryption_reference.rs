@@ -19,7 +19,7 @@ fn validate(q: u64, t: u64, polys: &[&[u64]], secret: &[i64]) -> Result<usize, B
     if q < 2 || q > i64::MAX as u64 {
         return Err(BfvDecryptionError::InvalidCiphertextModulus);
     }
-    if t < 2 {
+    if t < 2 || t > q {
         return Err(BfvDecryptionError::InvalidPlaintextModulus);
     }
     let n = secret.len();
@@ -237,6 +237,10 @@ mod tests {
         );
         assert_eq!(
             decrypt_two_component(&[1], &[1], &[1], 17, 1),
+            Err(BfvDecryptionError::InvalidPlaintextModulus)
+        );
+        assert_eq!(
+            decrypt_two_component(&[1], &[1], &[1], 17, 18),
             Err(BfvDecryptionError::InvalidPlaintextModulus)
         );
         assert_eq!(

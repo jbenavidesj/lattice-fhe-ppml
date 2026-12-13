@@ -1100,7 +1100,8 @@ mod tests {
     }
 
     #[test]
-    fn subtraction_uses_same_absolute_bound_as_addition() {
+    fn triangle_bound_applies_to_addition_and_subtraction() {
+        // For either operation, |a +/- b| <= |a| + |b|.
         assert_eq!(
             AbsBound::new(17).add(AbsBound::new(23)),
             Ok(AbsBound::new(40))
