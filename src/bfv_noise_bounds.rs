@@ -1769,6 +1769,190 @@ mod initial_decryption_margin_tests {
     }
 
     #[test]
+    fn integrated_multiplication_recurrence_matches_exact_scalar_oracle() {
+        const N: usize = 1;
+        const T: i128 = 5;
+        const Q: i128 = 37;
+        const DELTA: i128 = Q / T;
+        const REMAINDER: i128 = Q % T;
+        const SECRET: i128 = 1;
+
+        fn centered(value: i128, modulus: i128) -> i128 {
+            let residue = value.rem_euclid(modulus);
+            if residue > (modulus - 1) / 2 {
+                residue - modulus
+            } else {
+                residue
+            }
+        }
+
+        fn round_ties_positive(value: i128, modulus: i128) -> i128 {
+            (2 * value + modulus).div_euclid(2 * modulus)
+        }
+
+        #[derive(Clone)]
+        struct Sample {
+            c0: i128,
+            c1: i128,
+            message: i128,
+            error: i128,
+            quotient: i128,
+            phase: i128,
+            approximate_phase: i128,
+        }
+
+        let components = [-18, -10, -2, 0, 2, 10, 18];
+        let messages = [-2, -1, 0, 1, 2];
+        let mut samples = Vec::new();
+
+        for &c0 in &components {
+            for &c1 in &components {
+                for &message in &messages {
+                    let phase = c0 + c1 * SECRET;
+                    let residual = phase - DELTA * message;
+                    let error = centered(residual, Q);
+                    let quotient = (residual - error) / Q;
+                    let approximate_phase = DELTA * message + error;
+
+                    assert_eq!(phase, approximate_phase + Q * quotient);
+
+                    samples.push(Sample {
+                        c0,
+                        c1,
+                        message,
+                        error,
+                        quotient,
+                        phase,
+                        approximate_phase,
+                    });
+                }
+            }
+        }
+
+        let twice_rounding = 1 + N as i128 * SECRET + (N as i128) * (N as i128) * SECRET * SECRET;
+
+        let mut saw_nonzero_plaintext_quotient = false;
+        let mut saw_nonzero_phase_lift = false;
+        let mut saw_nonzero_rounding = false;
+        let mut saw_positive_margin = false;
+
+        for a in &samples {
+            for b in &samples {
+                let product = a.message * b.message;
+                let product_message = centered(product, T);
+                let plaintext_quotient = (product - product_message) / T;
+
+                saw_nonzero_plaintext_quotient |= plaintext_quotient != 0;
+
+                let report = super::bfv_multiplication_margin_with_centered_components(
+                    N,
+                    SECRET as u128,
+                    T as u128,
+                    Q as u128,
+                    a.message.abs() as u128,
+                    b.message.abs() as u128,
+                    a.error.abs() as u128,
+                    b.error.abs() as u128,
+                    product_message.abs() as u128,
+                )
+                .unwrap();
+
+                // Direct integer tensor product and componentwise
+                // scale-and-round, using ties toward positive infinity.
+                let d0 = a.c0 * b.c0;
+                let d1 = a.c0 * b.c1 + a.c1 * b.c0;
+                let d2 = a.c1 * b.c1;
+
+                let rounded0 = round_ties_positive(T * d0, Q);
+                let rounded1 = round_ties_positive(T * d1, Q);
+                let rounded2 = round_ties_positive(T * d2, Q);
+
+                let output_phase = rounded0 + rounded1 * SECRET + rounded2 * SECRET * SECRET;
+                let actual_error = output_phase - DELTA * product_message;
+
+                // Independent exact decomposition of the pre-rounding
+                // discrepancy, phase lift, and componentwise rounding.
+                let pre_numerator = T * a.approximate_phase * b.approximate_phase
+                    - Q * DELTA * product_message
+                    - Q * Q * plaintext_quotient;
+
+                let lift_polynomial = a.quotient * b.approximate_phase
+                    + b.quotient * a.approximate_phase
+                    + Q * a.quotient * b.quotient;
+
+                let lift_error = T * lift_polynomial;
+                let rounding_numerator = Q * output_phase - T * a.phase * b.phase;
+
+                // The Q*k term is removed because the phase is considered
+                // modulo Q.
+                let reduced_error = actual_error - Q * plaintext_quotient;
+
+                assert_eq!(
+                    Q * reduced_error,
+                    pre_numerator + Q * lift_error + rounding_numerator
+                );
+
+                assert!(
+                    pre_numerator.abs() <= report.pre_rounding_error_bound as i128 * Q,
+                    "Pre-rounding discrepancy exceeded its bound"
+                );
+
+                assert!(
+                    lift_error.abs() <= report.phase_lift_error_bound as i128,
+                    "Phase-lift contribution exceeded its bound"
+                );
+
+                assert!(
+                    2 * rounding_numerator.abs() <= twice_rounding * Q,
+                    "Weighted component-rounding error exceeded its bound"
+                );
+
+                saw_nonzero_phase_lift |= lift_error != 0;
+                saw_nonzero_rounding |= rounding_numerator != 0;
+
+                assert_eq!(
+                    report.combined_pre_rounding_error_bound,
+                    report.pre_rounding_error_bound + report.phase_lift_error_bound
+                );
+
+                assert!(
+                    2 * reduced_error.abs()
+                        <= 2 * report.combined_pre_rounding_error_bound as i128 + twice_rounding,
+                    "Complete multiplication recurrence failed"
+                );
+
+                let centered_final_error = centered(actual_error, Q);
+
+                assert!(centered_final_error.abs() <= reduced_error.abs());
+
+                // Independently reconstruct the strict doubled margin.
+                let expected_lhs = T
+                    * (2 * report.combined_pre_rounding_error_bound as i128 + twice_rounding)
+                    + 2 * product_message.abs() * REMAINDER;
+
+                assert_eq!(report.doubled_margin_lhs as i128, expected_lhs);
+                assert_eq!(report.doubled_margin_rhs, Q as u128);
+                assert_eq!(report.holds, expected_lhs < Q);
+
+                if report.holds {
+                    saw_positive_margin = true;
+
+                    assert!(
+                        2 * (T * centered_final_error.abs() + product_message.abs() * REMAINDER)
+                            < Q,
+                        "A positive sufficient margin failed on the exact phase"
+                    );
+                }
+            }
+        }
+
+        assert!(saw_nonzero_plaintext_quotient);
+        assert!(saw_nonzero_phase_lift);
+        assert!(saw_nonzero_rounding);
+        assert!(saw_positive_margin);
+    }
+
+    #[test]
     fn three_component_phase_lift_bound_matches_integer_oracle() {
         const N: usize = 2;
         const T: i128 = 3;
