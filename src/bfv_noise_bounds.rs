@@ -2074,6 +2074,276 @@ mod initial_decryption_margin_tests {
     }
 
     #[test]
+    fn integrated_multiplication_recurrence_matches_negacyclic_oracle_n2() {
+        const N: usize = 2;
+        const T: i128 = 3;
+        const Q: i128 = 35;
+        const DELTA: i128 = Q / T;
+        const REMAINDER: i128 = Q % T;
+        const SECRET_BOUND: u128 = 2;
+
+        fn negacyclic(a: &[i128], b: &[i128]) -> Vec<i128> {
+            let n = a.len();
+            let mut out = vec![0i128; n];
+            for i in 0..n {
+                for j in 0..n {
+                    let d = i + j;
+                    out[d % n] += if d >= n { -a[i] * b[j] } else { a[i] * b[j] };
+                }
+            }
+            out
+        }
+
+        fn centered(x: i128, modulus: i128) -> i128 {
+            let r = x.rem_euclid(modulus);
+            if r > (modulus - 1) / 2 {
+                r - modulus
+            } else {
+                r
+            }
+        }
+
+        fn round_ties_positive(value: i128, modulus: i128) -> i128 {
+            (2 * value + modulus).div_euclid(2 * modulus)
+        }
+
+        fn max_abs(a: &[i128]) -> u128 {
+            a.iter().map(|x| x.abs() as u128).max().unwrap_or(0)
+        }
+
+        fn add(a: &[i128], b: &[i128]) -> Vec<i128> {
+            a.iter().zip(b).map(|(x, y)| x + y).collect()
+        }
+
+        fn sub(a: &[i128], b: &[i128]) -> Vec<i128> {
+            a.iter().zip(b).map(|(x, y)| x - y).collect()
+        }
+
+        fn scale(a: &[i128], k: i128) -> Vec<i128> {
+            a.iter().map(|x| x * k).collect()
+        }
+
+        #[derive(Clone)]
+        struct Sample {
+            c0: Vec<i128>,
+            c1: Vec<i128>,
+            message: Vec<i128>,
+            error: Vec<i128>,
+            quotient: Vec<i128>,
+            phase: Vec<i128>,
+            approximate_phase: Vec<i128>,
+        }
+
+        let polys = [
+            vec![0, 0],
+            vec![1, -1],
+            vec![-2, 1],
+            vec![3, -2],
+            vec![-3, 3],
+        ];
+
+        let secrets = [
+            vec![0, 0],
+            vec![1, 0],
+            vec![1, -1],
+            vec![2, -1],
+            vec![-2, 2],
+        ];
+
+        let twice_rounding = 1
+            + N as i128 * SECRET_BOUND as i128
+            + (N as i128) * (N as i128) * SECRET_BOUND as i128 * SECRET_BOUND as i128;
+
+        let mut total_checks = 0usize;
+        let mut saw_nonzero_plaintext_quotient = false;
+        let mut saw_nonzero_lift = false;
+        let mut saw_zero_lift_quotients = false;
+        let mut saw_nonzero_rounding = false;
+
+        for secret in &secrets {
+            let mut samples = Vec::new();
+
+            for c0 in &polys {
+                for c1 in &polys {
+                    for message in &polys {
+                        let phase = add(c0, &negacyclic(c1, secret));
+                        let residual = sub(&phase, &scale(message, DELTA));
+
+                        let error: Vec<i128> = residual.iter().map(|x| centered(*x, Q)).collect();
+                        let quotient: Vec<i128> = residual
+                            .iter()
+                            .zip(&error)
+                            .map(|(x, e)| (x - e) / Q)
+                            .collect();
+                        let approximate_phase = add(&scale(message, DELTA), &error);
+
+                        assert_eq!(phase, add(&approximate_phase, &scale(&quotient, Q)));
+
+                        samples.push(Sample {
+                            c0: c0.clone(),
+                            c1: c1.clone(),
+                            message: message.clone(),
+                            error,
+                            quotient,
+                            phase,
+                            approximate_phase,
+                        });
+                    }
+                }
+            }
+
+            for a in &samples {
+                for b in &samples {
+                    let raw_message_product = negacyclic(&a.message, &b.message);
+                    let product_message: Vec<i128> = raw_message_product
+                        .iter()
+                        .map(|x| centered(*x, T))
+                        .collect();
+                    let plaintext_quotient: Vec<i128> = raw_message_product
+                        .iter()
+                        .zip(&product_message)
+                        .map(|(x, m)| (x - m) / T)
+                        .collect();
+
+                    saw_nonzero_plaintext_quotient |= plaintext_quotient.iter().any(|x| *x != 0);
+
+                    let report = super::bfv_multiplication_margin_with_centered_components(
+                        N,
+                        SECRET_BOUND,
+                        T as u128,
+                        Q as u128,
+                        max_abs(&a.message),
+                        max_abs(&b.message),
+                        max_abs(&a.error),
+                        max_abs(&b.error),
+                        max_abs(&product_message),
+                    )
+                    .unwrap();
+
+                    let d0 = negacyclic(&a.c0, &b.c0);
+                    let d1 = add(&negacyclic(&a.c0, &b.c1), &negacyclic(&a.c1, &b.c0));
+                    let d2 = negacyclic(&a.c1, &b.c1);
+
+                    let rounded0: Vec<i128> = scale(&d0, T)
+                        .iter()
+                        .map(|x| round_ties_positive(*x, Q))
+                        .collect();
+                    let rounded1: Vec<i128> = scale(&d1, T)
+                        .iter()
+                        .map(|x| round_ties_positive(*x, Q))
+                        .collect();
+                    let rounded2: Vec<i128> = scale(&d2, T)
+                        .iter()
+                        .map(|x| round_ties_positive(*x, Q))
+                        .collect();
+
+                    let secret_squared = negacyclic(secret, secret);
+                    let output_phase = add(
+                        &add(&rounded0, &negacyclic(&rounded1, secret)),
+                        &negacyclic(&rounded2, &secret_squared),
+                    );
+
+                    let actual_error = sub(&output_phase, &scale(&product_message, DELTA));
+                    let reduced_error = sub(&actual_error, &scale(&plaintext_quotient, Q));
+
+                    let approximate_product =
+                        negacyclic(&a.approximate_phase, &b.approximate_phase);
+                    let pre_numerator = sub(
+                        &sub(
+                            &scale(&approximate_product, T),
+                            &scale(&product_message, Q * DELTA),
+                        ),
+                        &scale(&plaintext_quotient, Q * Q),
+                    );
+
+                    let lift_polynomial = add(
+                        &add(
+                            &negacyclic(&a.quotient, &b.approximate_phase),
+                            &negacyclic(&b.quotient, &a.approximate_phase),
+                        ),
+                        &scale(&negacyclic(&a.quotient, &b.quotient), Q),
+                    );
+                    let lift_error = scale(&lift_polynomial, T);
+
+                    if a.quotient.iter().all(|x| *x == 0) && b.quotient.iter().all(|x| *x == 0) {
+                        saw_zero_lift_quotients = true;
+                    }
+
+                    let exact_phase_product = negacyclic(&a.phase, &b.phase);
+                    let rounding_numerator =
+                        sub(&scale(&output_phase, Q), &scale(&exact_phase_product, T));
+
+                    assert_eq!(
+                        scale(&reduced_error, Q),
+                        add(
+                            &add(&pre_numerator, &scale(&lift_error, Q)),
+                            &rounding_numerator,
+                        )
+                    );
+
+                    assert!(
+                        max_abs(&pre_numerator) <= report.pre_rounding_error_bound * Q as u128,
+                        "Pre-rounding discrepancy exceeded its bound"
+                    );
+                    assert!(
+                        max_abs(&lift_error) <= report.phase_lift_error_bound,
+                        "Phase-lift contribution exceeded its bound"
+                    );
+                    assert!(
+                        2 * max_abs(&rounding_numerator) <= twice_rounding as u128 * Q as u128,
+                        "Weighted component-rounding error exceeded its bound"
+                    );
+
+                    saw_nonzero_lift |= lift_error.iter().any(|x| *x != 0);
+                    saw_nonzero_rounding |= rounding_numerator.iter().any(|x| *x != 0);
+
+                    assert_eq!(
+                        report.combined_pre_rounding_error_bound,
+                        report.pre_rounding_error_bound + report.phase_lift_error_bound
+                    );
+
+                    assert!(
+                        2 * max_abs(&reduced_error)
+                            <= 2 * report.combined_pre_rounding_error_bound
+                                + twice_rounding as u128,
+                        "Complete multiplication recurrence failed"
+                    );
+
+                    let centered_final_error: Vec<i128> =
+                        actual_error.iter().map(|x| centered(*x, Q)).collect();
+
+                    assert!(max_abs(&centered_final_error) <= max_abs(&reduced_error));
+
+                    let expected_lhs = T as u128
+                        * (2 * report.combined_pre_rounding_error_bound + twice_rounding as u128)
+                        + 2 * max_abs(&product_message) * REMAINDER as u128;
+
+                    assert_eq!(report.doubled_margin_lhs, expected_lhs);
+                    assert_eq!(report.doubled_margin_rhs, Q as u128);
+                    assert_eq!(report.holds, expected_lhs < Q as u128);
+
+                    if report.holds {
+                        assert!(
+                            2 * (T as u128 * max_abs(&centered_final_error)
+                                + max_abs(&product_message) * REMAINDER as u128)
+                                < Q as u128,
+                            "A positive sufficient margin failed on the exact phase"
+                        );
+                    }
+
+                    total_checks += N;
+                }
+            }
+        }
+
+        assert_eq!(total_checks, 156_250);
+        assert!(saw_nonzero_plaintext_quotient);
+        assert!(saw_nonzero_lift);
+        assert!(saw_zero_lift_quotients);
+        assert!(saw_nonzero_rounding);
+    }
+
+    #[test]
     fn three_component_phase_lift_bound_matches_integer_oracle() {
         const N: usize = 2;
         const T: i128 = 3;
