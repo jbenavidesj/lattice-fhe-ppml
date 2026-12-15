@@ -27,13 +27,23 @@ The five-component phase-lift analysis was reviewed for the tensor product of tw
 
 The analysis accounts for the additional components and the lift contribution. The corresponding implementation accepts component bounds for both inputs.
 
-**Conclusion:** approved for the stated mathematical and implementation scope. The result remains conditional on valid input component bounds and the documented representative conventions.
+**Conclusion:** approved for the stated mathematical and implementation scope. The original audit concerns the five raw components produced by the tensor product of two three-component ciphertexts. The result remains conditional on valid input component bounds and the documented representative conventions.
+
+A subsequent, separate five-component phase-lift oracle test evaluates two five-component inputs using the degree-four phase representation. This tests the corresponding phase-lift bound only; it does not test a complete five-by-five tensor multiplication or a nine-component output.
 
 ### Audit 2 — Documented BFV noise recurrence
 
 The recurrence was reviewed for its separately accounted contributions, including pre-rounding error, phase-lift error, componentwise rounding, and the strict decoding margin.
 
 The recurrence and helper functions provide conservative bounds under their stated hypotheses. The universal centered-component fallback may be very loose and can prevent certification of an otherwise valid concrete instance.
+
+For the specified candidate generation support, the universal centered
+component bound cannot be deterministically tightened over all supported
+samples: the support includes s=u=1, and uniform a then makes each of c_0
+and c_1 separately range over all of R_Q. This establishes the limitation
+of the deterministic fallback, not a probabilistic failure estimate.
+The finite oracle tests validate their sampled algebraic cases but do not
+establish a tighter uniform component bound.
 
 **Conclusion:** approved with conditions. The bounds do not replace a complete encryption-generation specification, parameter selection, or security analysis.
 
@@ -79,6 +89,28 @@ The module-specific checks and the library suite were also run separately.
 
 **Conclusion:** approved for the independent verifications executed. This is implementation and test evidence, not a formal proof of all possible inputs or cryptographic security.
 
+### Post-audit verification — 2026-12-14
+
+After the original audit, the plaintext-product quotient bound was refined using the integrality of the coefficientwise quotient:
+\[
+K_{\mathrm{int}}=
+\left\lfloor\frac{NM_1M_2+M_{12}}{t}\right\rfloor.
+\]
+The implementation and independent rational oracle were updated consistently. The following subsequent validation was completed successfully:
+
+| Verification | Result |
+|---|---:|
+| Full `cargo test` | 164 unit tests and 1 integration test passed |
+| Independent rational pre-rounding oracle | 153,600 combinations passed |
+| Five-component phase-lift integer oracle | 972 samples; 1,889,568 coefficient checks passed |
+| Zero-quotient intermediate-overflow regression | Passed |
+| `cargo fmt --check` | Passed |
+| `git diff --check` | Passed |
+
+The five-component oracle used the finite test parameters N=2, t=3, Q=35, and S=2. It independently evaluated the integer phase-lift expression for pairs of samples and checked the resulting coefficient bounds. This is finite-corpus implementation evidence, not a proof for arbitrary parameters or inputs.
+
+The full test command also completed its doc-test phase without failures. These results supersede the earlier statement that a full all-targets `cargo test` run had not been established. They do not retroactively change the historical results recorded above or establish a formal proof, complete scheme correctness, or cryptographic security.
+
 ## 3. Consolidated limitations
 
 The audits retain the following boundaries:
@@ -89,13 +121,13 @@ The audits retain the following boundaries:
 4. The current verification results do not constitute a formal proof for all possible inputs, parameter sets, or circuit shapes.
 5. These audits do not establish RLWE security, a complete security reduction, or final cryptographic parameters.
 6. Key switching, relinearization, bootstrapping, and other unsupported operations are not covered by these conclusions.
-7. The executed tests were selected module tests, the independent pre-rounding integration test, and `cargo test --lib`. The full all-targets `cargo test` command was not established as passing by this audit record.
+7. At the time of the original audit, the executed tests were selected module tests, the independent pre-rounding integration test, and `cargo test --lib`. The full all-targets `cargo test` command had not yet been established as passing. The post-audit verification dated 2026-12-14, recorded above, subsequently established a passing full `cargo test` run.
 
 ## 4. Overall assessment
 
 The five audits support the mathematical and implementation claims within their explicitly reviewed scope.
 
-The strongest verification evidence consists of the independent rational pre-rounding oracle, the multiprecision RNS tests, the reference decryption tests, and the 156 passing library unit tests.
+The original audit recorded 156 passing library unit tests. The subsequent verification dated 2026-12-14 recorded 164 passing unit tests and 1 passing integration test in the full `cargo test` run, alongside the independent rational pre-rounding oracle and the finite five-component phase-lift oracle. The multiprecision RNS tests and reference decryption tests provide additional evidence within their respective tested scopes.
 
 The results justify continuing the Paper 1 arithmetic and correctness work while preserving the limitations above. They do not justify describing the repository as a complete, secure, or fully parameterized FHE scheme.
 

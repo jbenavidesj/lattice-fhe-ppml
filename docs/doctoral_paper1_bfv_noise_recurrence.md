@@ -176,6 +176,25 @@ Z_1^{\max}(\Delta M_2+E_2)
 \]
 This bound is conservative and depends on explicit bounds for the centered ciphertext components as well as the secret, messages, and input phase errors. A distribution-independent fallback is always available when the implementation uses coefficientwise centered representatives modulo Q: each component coefficient satisfies |c_{j,i}| <= floor(Q/2), so one may set B_{0,i}=B_{1,i}=floor(Q/2) for both inputs. The Rust helper `bfv_phase_lift_error_bound_for_centered_components` applies this fallback directly. It is valid without assuming a particular encryption distribution, but may be very loose. The symbolic encryption equations and candidate sampling supports do not, by themselves, justify tighter deterministic centered-component bounds. Such bounds require additional justified information about the ciphertext components. The current repository contains reference decryption, tensor, and scale-and-round arithmetic, but no key-generation or encryption-generation implementation.
 
+The absence of a tighter deterministic bound can also be established
+directly for the candidate support. The specified coefficientwise ternary
+supports include the constant polynomials s=1 and u=1. Fix any admissible
+values of the remaining samples and the plaintext. With s=u=1, the
+generation equations become
+
+\[
+c_1=a+e_2\pmod Q,
+\qquad
+c_0=-a+e+e_1+\Delta m\pmod Q.
+\]
+
+As a ranges over R_Q, each expression separately ranges over all of R_Q.
+Thus every centered residue can occur in each ciphertext component, and
+no strictly smaller deterministic coefficient bound is valid for the
+entire candidate support. This is a support argument, not a claim that
+these cases are likely. It does not assert that c_0 and c_1 are independent
+or that every pair of component values is jointly attainable.
+
 
 ### Five-component phase-lift bound
 
@@ -285,12 +304,25 @@ The negacyclic product inequality gives
 \[
 \|m_1m_2\|_\infty\leq NM_1M_2.
 \]
-Since \(tk=m_1m_2-m_{12}\), it follows that
+Since \(tk=m_1m_2-m_{12}\), the coefficientwise quotient satisfies
 \[
-\|k\|_\infty\leq K:=
+\|k\|_\infty\leq
 \frac{NM_1M_2+M_{12}}{t}.
 \]
-The right-hand side need not be integral; it is an upper bound for the integer quotient coefficients. Since \(Q=t\Delta+r\), the quotient coefficient satisfies
+Define
+\[
+K_{\mathrm{num}}=NM_1M_2+M_{12},
+\qquad
+K_{\mathrm{int}}=
+\left\lfloor\frac{K_{\mathrm{num}}}{t}\right\rfloor.
+\]
+Because every coefficient of \(k\) is an integer, the preceding real-valued bound implies the sharper integral bound
+\[
+\boxed{\|k\|_\infty\leq K_{\mathrm{int}}.}
+\]
+This integer refinement is valid for the declared centered plaintext representatives and does not require an additional assumption about the quotient.
+
+Since \(Q=t\Delta+r\), the quotient coefficient satisfies
 \[
 \frac{t^2\Delta^2}{Q}
 =Q-2r+\frac{r^2}{Q}.
@@ -299,9 +331,9 @@ The integer term \(Qk\) vanishes in the phase modulo \(Q\). Thus the quotient co
 \[
 \boxed{E_{\delta_{\mathrm{scale}}}\leq
 \frac{\Delta r}{Q}M_{12}
-+\left(2r-\frac{r^2}{Q}\right)K.}
++\left(2r-\frac{r^2}{Q}\right)K_{\mathrm{int}}.}
 \]
-The centered plaintext interval is \(\mathcal I_t=[-\lfloor t/2\rfloor,\lceil t/2\rceil-1]\). For even \(t\), the midpoint residue is represented by \(-t/2\). For this interval, \(M_{12}\leq\lfloor t/2\rfloor\). A tighter quotient bound may be substituted only after proof. In particular, when \(r=0\), the entire quotient contribution vanishes modulo \(Q\).
+The centered plaintext interval is \(\mathcal I_t=[-\lfloor t/2\rfloor,\lceil t/2\rceil-1]\). For even \(t\), the midpoint residue is represented by \(-t/2\). For this interval, \(M_{12}\leq\lfloor t/2\rfloor\). In particular, when \(r=0\), the entire quotient contribution vanishes modulo \(Q\).
 
 ## 6. Componentwise scale-and-round and its error
 
@@ -467,7 +499,7 @@ The implementation must verify the strict inequality for every supported circuit
 
 The Rust helper `bfv_multiplication_margin_with_centered_components` composes the pre-rounding multiplication bound with the distribution-independent centered-component phase-lift bound, then adds the doubled componentwise-rounding bound and checks the strict decoding inequality using integer arithmetic. Its report exposes the separate pre-rounding, phase-lift, combined, and doubled-margin values so that a rejected margin can be audited.
 
-Because the universal component bound permits every centered residue modulo Q, the resulting phase-lift term can dominate the margin. A failed check means only that this conservative sufficient bound does not certify the supplied symbolic instance; it does not prove that a concrete encryption instance necessarily decrypts incorrectly. Conversely, a passing result is conditional on all hypotheses in this document, especially exact component reconstruction and valid message/error bounds. The helper does not replace the missing encryption-generation specification or establish security.
+Because the universal component bound permits every centered residue modulo Q, the resulting phase-lift term can dominate the margin. A failed check means only that this conservative sufficient bound does not certify the supplied symbolic instance; it does not prove that a concrete encryption instance necessarily decrypts incorrectly. Conversely, a passing result is conditional on all hypotheses in this document, especially exact component reconstruction and valid message/error bounds. The helper does not replace the symbolic encryption-generation specification with an implemented key-generation and encryption process, nor does it establish security.
 
 ## 9. RNS and implementation obligations
 

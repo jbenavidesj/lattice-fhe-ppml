@@ -138,9 +138,10 @@ pub fn twice_weighted_tensor_rounding_bound(
 ///
 /// The returned value is ceil(E_pre), where
 ///
-/// E_pre <= (t^2*C + t*Delta*r*M12 + (2*r*Q-r^2)*K_num) / (Q*t),
+/// E_pre <= (t^2*C + t*Delta*r*M12
+///             + t*(2*r*Q-r^2)*K_int) / (Q*t),
 /// C = N*Delta*(M1*E2 + M2*E1) + N*E1*E2,
-/// K_num = N*M1*M2 + M12,
+/// K_int = floor((N*M1*M2 + M12)/t),
 /// Delta = floor(Q/t), r = Q mod t.
 /// The quotient contribution is reduced modulo Q before bounding:
 /// t^2*Delta^2/Q = Q - 2*r + r^2/Q, so the Q*k term vanishes.
@@ -228,8 +229,15 @@ pub fn bfv_multiplication_pre_rounding_error_bound(
         .and_then(|v| v.checked_mul(2))
         .and_then(|v| r.checked_mul(r).and_then(|r2| v.checked_sub(r2)))
         .ok_or(BoundError::ArithmeticOverflow)?;
+    // Since k is integer and |k| <= K_num / t, use the
+    // sharper integral bound floor(K_num / t).
+    let quotient_bound = k_num / plaintext_modulus;
+    // Multiply by the integral quotient bound first. In particular,
+    // a zero quotient bound must produce zero without an avoidable
+    // intermediate overflow.
     let quotient_numerator = quotient_factor
-        .checked_mul(k_num)
+        .checked_mul(quotient_bound)
+        .and_then(|v| v.checked_mul(plaintext_modulus))
         .ok_or(BoundError::ArithmeticOverflow)?;
 
     let numerator = scaled_cross_numerator
@@ -1135,13 +1143,41 @@ mod tests {
     fn multiplication_pre_rounding_bound_matches_exact_rational_ceiling() {
         // N=2, t=3, Q=35, Delta=11, r=2, M1=M2=M12=1.
         // K_num=N*M1*M2+M12=2*1*1+1=3.
-        // Reduced quotient term numerator:
-        // (2*r*Q-r^2)*K_num = 136*3 = 408.
+        // K_int=floor(K_num/t)=floor(3/3)=1.
+        // Reduced quotient term numerator with denominator Q*t:
+        // t*(2*r*Q-r^2)*K_int = 3*136*1 = 408.
         // Floor term numerator t*Delta*r*M12=66; denominator Q*t=105.
         // ceil((408+66)/105)=5.
         assert_eq!(
             super::bfv_multiplication_pre_rounding_error_bound(2, 3, 35, 1, 1, 0, 0, 1,),
             Ok(5)
+        );
+    }
+
+    #[test]
+    fn multiplication_pre_rounding_zero_quotient_avoids_intermediate_overflow() {
+        // K_num = N*M1*M2 = 2*2.6e9*2.5e9 = 13e18 < t,
+        // hence K_int = floor(K_num/t) = 0.
+        //
+        // The old intermediate product:
+        // (2*r*Q-r^2)*K_num
+        // exceeds u128::MAX, even though the refined quotient
+        // contribution and the final bound are both zero.
+        let t = 13_100_000_000_000_000_000u128;
+        let q = t + 1;
+
+        assert_eq!(
+            super::bfv_multiplication_pre_rounding_error_bound(
+                2,
+                t,
+                q,
+                2_600_000_000,
+                2_500_000_000,
+                0,
+                0,
+                0,
+            ),
+            Ok(0)
         );
     }
 
@@ -1163,7 +1199,7 @@ mod tests {
 
                                         let numerator = t * t * cross
                                             + t * delta * r * m12
-                                            + (2 * r * q - r * r) * k_num;
+                                            + t * (2 * r * q - r * r) * (k_num / t);
                                         let denominator = q * t;
 
                                         let expected = numerator / denominator
@@ -2471,5 +2507,188 @@ mod initial_decryption_margin_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod five_component_phase_lift_oracle_tests {
+    use super::bfv_phase_lift_error_bound_for_five_component_ciphertexts;
+
+    const N: usize = 2;
+    const T: i128 = 3;
+    const Q: i128 = 35;
+    const DELTA: i128 = Q / T;
+    const S: u128 = 2;
+
+    fn negacyclic(a: &[i128], b: &[i128]) -> Vec<i128> {
+        let mut out = vec![0i128; N];
+        for i in 0..N {
+            for j in 0..N {
+                let d = i + j;
+                let product = a[i] * b[j];
+                out[d % N] += if d >= N { -product } else { product };
+            }
+        }
+        out
+    }
+
+    fn max_abs(a: &[i128]) -> u128 {
+        a.iter().map(|x| x.abs() as u128).max().unwrap_or(0)
+    }
+
+    fn centered(x: i128) -> i128 {
+        let r = x.rem_euclid(Q);
+        if r > (Q - 1) / 2 {
+            r - Q
+        } else {
+            r
+        }
+    }
+
+    fn add_scaled(a: &[i128], b: &[i128], scale: i128) -> Vec<i128> {
+        (0..N).map(|i| a[i] + scale * b[i]).collect()
+    }
+
+    struct Sample {
+        component_bounds: [u128; 5],
+        message_bound: u128,
+        error_bound: u128,
+        quotient: Vec<i128>,
+        scaled_message_error: Vec<i128>,
+    }
+
+    #[test]
+    fn five_component_phase_lift_bound_matches_independent_integer_oracle() {
+        let polys = [vec![0, 0], vec![1, -1], vec![-2, 1]];
+
+        let secrets = [vec![0, 0], vec![1, -1]];
+
+        let messages = [vec![0, 0], vec![1, -1]];
+
+        let mut samples = Vec::new();
+        let mut saw_zero_quotient = false;
+        let mut saw_nonzero_quotient = false;
+
+        for c0 in &polys {
+            for c1 in &polys {
+                for c2 in &polys {
+                    for c3 in &polys {
+                        for c4 in &polys {
+                            let components =
+                                [c0.clone(), c1.clone(), c2.clone(), c3.clone(), c4.clone()];
+
+                            let component_bounds = [
+                                max_abs(c0),
+                                max_abs(c1),
+                                max_abs(c2),
+                                max_abs(c3),
+                                max_abs(c4),
+                            ];
+
+                            for secret in &secrets {
+                                let mut powers = vec![vec![1, 0], secret.clone()];
+
+                                for degree in 2..5 {
+                                    let next = negacyclic(&powers[degree - 1], secret);
+                                    powers.push(next);
+                                }
+
+                                let mut phase = components[0].clone();
+
+                                for degree in 1..5 {
+                                    let term = negacyclic(&components[degree], &powers[degree]);
+                                    phase = add_scaled(&phase, &term, 1);
+                                }
+
+                                for message in &messages {
+                                    let mut quotient = Vec::new();
+                                    let mut error = Vec::new();
+
+                                    for i in 0..N {
+                                        let residual = phase[i] - DELTA * message[i];
+                                        let e = centered(residual);
+                                        let z = (residual - e) / Q;
+
+                                        error.push(e);
+                                        quotient.push(z);
+                                    }
+
+                                    saw_zero_quotient |= quotient.iter().all(|&z| z == 0);
+                                    saw_nonzero_quotient |= quotient.iter().any(|&z| z != 0);
+
+                                    let scaled_message_error = add_scaled(&error, message, DELTA);
+
+                                    samples.push(Sample {
+                                        component_bounds,
+                                        message_bound: max_abs(message),
+                                        error_bound: max_abs(&error),
+                                        quotient,
+                                        scaled_message_error,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(saw_zero_quotient, "El corpus debe incluir cocientes nulos.");
+        assert!(
+            saw_nonzero_quotient,
+            "El corpus debe incluir cocientes no nulos."
+        );
+
+        let mut saw_nonzero_lift = false;
+        let mut checked_coefficients = 0usize;
+
+        for a in &samples {
+            for b in &samples {
+                let bound = bfv_phase_lift_error_bound_for_five_component_ciphertexts(
+                    N,
+                    T as u128,
+                    Q as u128,
+                    S,
+                    a.component_bounds,
+                    a.message_bound,
+                    a.error_bound,
+                    b.component_bounds,
+                    b.message_bound,
+                    b.error_bound,
+                )
+                .unwrap();
+
+                // Oracle: t * (z1*A2 + z2*A1 + Q*z1*z2),
+                // computed directly in Z[X]/(X^N + 1).
+                let z1a2 = negacyclic(&a.quotient, &b.scaled_message_error);
+                let z2a1 = negacyclic(&b.quotient, &a.scaled_message_error);
+                let z1z2 = negacyclic(&a.quotient, &b.quotient);
+
+                for i in 0..N {
+                    let actual = T * (z1a2[i] + z2a1[i] + Q * z1z2[i]);
+
+                    saw_nonzero_lift |= actual != 0;
+                    checked_coefficients += 1;
+
+                    assert!(
+                        actual.abs() as u128 <= bound,
+                        "Five-component phase-lift violation: \
+                         actual={actual}, bound={bound}, coefficient={i}"
+                    );
+                }
+            }
+        }
+
+        assert!(
+            saw_nonzero_lift,
+            "El corpus debe producir phase lifts no nulos."
+        );
+        assert_eq!(checked_coefficients, samples.len() * samples.len() * N);
+
+        println!(
+            "Five-component oracle: {} samples, {} coefficient checks passed.",
+            samples.len(),
+            checked_coefficients
+        );
     }
 }

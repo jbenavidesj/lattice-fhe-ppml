@@ -60,10 +60,11 @@ fn exact_rational_oracle(
 
     // Independently add the three rational contributions:
     // t*C/Q + Delta*r*M12/Q
-    // + (2*r*Q-r^2)*K_num/(Q*t).
+    // + (2*r*Q-r^2)*floor(K_num/t)/Q.
     let cross = Fraction::new(t * c, q);
     let floor = Fraction::new(delta * r * m12, q);
-    let quotient = Fraction::new((2 * r * q - r * r) * k_num, q * t);
+    let k_int = k_num / t;
+    let quotient = Fraction::new((2 * r * q - r * r) * k_int, q);
 
     cross.add(floor).add(quotient).ceil()
 }

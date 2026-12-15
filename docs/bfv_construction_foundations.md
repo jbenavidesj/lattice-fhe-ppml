@@ -382,7 +382,10 @@ No security level is claimed at this stage.
 The implementation should proceed only after each mathematical gate is reviewed:
 
 1. Review and freeze the symbolic candidate BFV variant, including the public-key sign convention, plaintext embedding, centered representatives, and decryption rounding; keep unresolved parameter and modulus-architecture choices explicit.
-2. Complete and verify the initial encryption/decryption correctness inequality for the selected centered-lift convention, including the floor-scale discrepancy, phase-lift terms, and plaintext no-wrap condition.
+2. Complete and verify the initial encryption/decryption correctness
+   inequality for the selected centered-lift convention, including the
+   initial phase-lift quotient and floor-scale discrepancy, and establish
+   the plaintext no-wrap condition for the intended input domain.
 3. Review the specified candidate distributions and validate the production sampling requirements, including secure randomness, unbiased sampling, independence, and domain separation.
 4. Review and validate the existing addition/subtraction and multiplication noise recurrences, including plaintext quotient and ciphertext phase-lift contributions.
 5. Validate the integration of componentwise scale-and-round into the multiplication correctness proof, including its rounding-error contribution.
