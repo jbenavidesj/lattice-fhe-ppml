@@ -239,9 +239,12 @@ phase-lift hypotheses stated there.
 
 ## 8. What this specification does not prove
 
-The sampling rules, phase identity, and support bound above now give a
-sufficient correctness condition for the initial two-component encryption
-construction. In particular, with \(M=\lfloor t/2\rfloor\) for the full
+The sampling rules, modular phase identity, and deterministic support bound
+establish a candidate sufficient initial decryption condition, provided
+that the centered phase representative satisfies the exact integer-lift
+assumptions stated in the recurrence document. Those assumptions must be
+verified for the concrete encoding and decryption procedure. In
+particular, with \(M=\lfloor t/2\rfloor\) for the full
 centered plaintext interval, the initial decryption condition is
 \[
 tE_{\mathrm{enc}}+rM<Q/2,
