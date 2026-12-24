@@ -226,10 +226,10 @@ mod tests {
 
     #[test]
     fn rejects_source_product_overflow() {
-        let source = [u64::MAX, u64::MAX - 1, 3];
+        let source = [u64::MAX, u64::MAX - 2, 7];
         let residues = [0, 0, 0];
         assert_eq!(
-            exact_centered_base_extend_u128(&residues, &source, &[5]),
+            exact_centered_base_extend_u128(&residues, &source, &[11]),
             Err(BaseExtensionError::ProductOverflow)
         );
     }
