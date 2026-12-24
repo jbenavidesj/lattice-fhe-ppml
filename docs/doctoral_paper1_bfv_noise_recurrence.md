@@ -196,6 +196,118 @@ these cases are likely. It does not assert that c_0 and c_1 are independent
 or that every pair of component values is jointly attainable.
 
 
+### Distinct tensor-coefficient lift quotient
+
+The phase-lift quotients \(z_i\) above are not the same objects as the
+coefficientwise tensor-lift quotients introduced here. This distinction is
+essential when comparing the exact QP integer-lift oracle with a modular
+BFV scale-and-round operator.
+
+Let \(D_j\in R\), for \(j\in\{0,1,2\}\), be the unreduced integer
+coefficients of the tensor components formed from the selected centered
+integer lifts of the four input ciphertext components:
+\[
+D_0=a_0b_0,\qquad
+D_1=a_0b_1+a_1b_0,\qquad
+D_2=a_1b_1.
+\]
+For each coefficient, let \(\widehat D_j\) be the centered representative
+of the corresponding residue modulo \(Q\), using the fixed centered
+interval
+\[
+\mathcal I_Q=
+[-\lfloor Q/2\rfloor,\ \lceil Q/2\rceil-1].
+\]
+There is a unique integer polynomial \(h_j\) satisfying
+\[
+\boxed{D_j=\widehat D_j+Qh_j.}
+\]
+The polynomial \(h_j\) records the quotient discarded when the unreduced
+tensor coefficient is reduced modulo \(Q\) and centered. It is not an
+input-phase quotient \(z_i\), and no identity permits one to substitute
+one for the other.
+
+For coefficientwise bounds
+\[
+\|a_0\|_\infty\le A_0,\quad
+\|a_1\|_\infty\le A_1,\quad
+\|b_0\|_\infty\le B_0,\quad
+\|b_1\|_\infty\le B_1,
+\]
+the negacyclic product inequality gives
+\[
+T_0=NA_0B_0,\qquad
+T_1=N(A_0B_1+A_1B_0),\qquad
+T_2=NA_1B_1,
+\]
+with \(\|D_j\|_\infty\le T_j\). Set \(C_Q=\lfloor Q/2\rfloor\).
+Since \(\|\widehat D_j\|_\infty\le C_Q\), a valid integer bound is
+\[
+\boxed{
+H_j=\left\lfloor\frac{T_j+C_Q}{Q}\right\rfloor,
+\qquad
+\|h_j\|_\infty\le H_j.
+}
+\]
+These bounds require valid bounds on the actual centered input
+coefficients. If no tighter bounds are justified, the universal choice
+\(A_0=A_1=B_0=B_1=C_Q\) is available, but may be too conservative to
+certify a useful decoding margin.
+
+Let \(R(x)=\lfloor x+1/2\rfloor\), with ties toward \(+\infty\). Integer
+translation equivariance gives, coefficientwise,
+\[
+R\!\left(\frac{tD_j}{Q}\right)
+-
+R\!\left(\frac{t\widehat D_j}{Q}\right)
+=
+R\!\left(\frac{t\widehat D_j}{Q}+th_j\right)
+-
+R\!\left(\frac{t\widehat D_j}{Q}\right)
+=th_j.
+\]
+Thus the QP integer-lift and centered-modular scale-and-round outputs
+differ in component \(j\), modulo \(Q\), by \(th_j\). After recombination
+with the same secret polynomial, their decryption phases differ by
+\[
+\boxed{
+\Delta\phi
+=t(h_0+h_1s+h_2s^2)\pmod Q.
+}
+\]
+For \(\|s\|_\infty\le S\), a sufficient coefficientwise bound before
+reduction modulo \(Q\) is
+\[
+\boxed{
+E_h\le
+t\left(H_0+NH_1S+N^2H_2S^2\right).
+}
+\]
+This is a bound on the discrepancy between two operators, not an
+additional rounding error inside either operator. In particular:
+
+- The QP integer-lift operator rounds the unreduced \(D_j\).
+- The modular operator first reduces \(D_j\) modulo \(Q\), selects
+  \(\widehat D_j\), and rounds that centered representative.
+- They are interchangeable only if their output difference is proved
+  harmless for the exact supported decryption and decoding conditions.
+  A sufficient proof may establish equality modulo \(Q\), or may include
+  the discrepancy in a complete strict decoding-margin argument.
+- If the modular operator is the specified BFV multiplication semantics,
+  replacing it with the QP integer-lift result without this proof changes
+  the ciphertext operation. The exactness of QP reconstruction alone
+  does not establish equivalence to modular BFV multiplication.
+
+The bound \(E_h\) must not be silently identified with, or added twice to,
+the input phase-lift contribution \(E_{\mathrm{lift}}\) arising from
+\(z_i\). They quantify different decompositions and answer different
+questions. For a QP-path correctness analysis, account for the \(z_i\)
+term in the QP phase recurrence. For a modular-path analysis obtained by
+translating a QP-path ledger, include the exact operator correction
+\(-t(h_0+h_1s+h_2s^2)\) (or a valid bound such as \(E_h\)) once. If the
+modular path is analyzed directly, derive its phase recurrence directly
+rather than treating \(E_h\) as an intrinsic error of that path.
+
 ### Five-component phase-lift bound
 
 A tensor product of two three-component ciphertexts has five raw
@@ -383,16 +495,45 @@ This bound is conservative; cancellations may make the actual error smaller. It 
 
 ## 7. Combined symbolic multiplication recurrence
 
-The integer phase after tensor multiplication and componentwise scale-and-round contains four separately accounted contributions: the scaled cross-error product, the deterministic plaintext-product/floor-scale discrepancy, the phase-lift contribution, and componentwise rounding. Under the hypotheses and bounds in Sections 4–6, a sufficient symbolic ledger relative to \(\Delta m_{12}\) is
+The QP integer-lift phase ledger after tensor multiplication and componentwise
+scale-and-round contains the scaled cross-error product, the deterministic
+plaintext-product/floor-scale discrepancy, the input phase-lift contribution
+from \(z_i\), and componentwise rounding. Under the hypotheses and bounds
+in Sections 4–6, a sufficient symbolic ledger relative to
+\(\Delta m_{12}\) is
 \[
-E_{\mathrm{mul}}
+E_{\mathrm{mul,QP}}
 \leq \frac{t}{Q}
 \left[N\Delta(M_1E_2+M_2E_1)+NE_1E_2\right]
 +E_{\delta_{\mathrm{scale}}}+E_{\mathrm{lift}}+E_{\mathrm{round}}.
 \]
-Here \(E_{\delta_{\mathrm{scale}}}\) is the residual deterministic plaintext-product lift/floor-scale discrepancy from Section 5, and \(E_{\mathrm{lift}}\) bounds the additional term \(tZ\) from Section 4. The explicit sufficient bound in Section 4 depends on centered component bounds \(B_{0,i},B_{1,i}\), the secret bound \(S\), and the input message/error bounds. If those component bounds cannot be established for the supported ciphertext-generation process, the recurrence cannot be instantiated and multiplication correctness remains unproved. If an implementation uses approximate base extension, add its separately proven phase-domain contribution; do not set it to zero by assumption.
+Here \(E_{\delta_{\mathrm{scale}}}\) is the residual deterministic
+plaintext-product lift/floor-scale discrepancy from Section 5, and
+\(E_{\mathrm{lift}}\) bounds the additional phase term generated by the
+input phase quotients \(z_i\) in Section 4. The explicit sufficient bound
+for this term depends on centered component bounds \(B_{0,i},B_{1,i}\),
+the secret bound \(S\), and the input message/error bounds. If those
+component bounds cannot be established for the supported
+ciphertext-generation process, the QP recurrence cannot be instantiated
+and multiplication correctness remains unproved. If an implementation
+uses approximate base extension, add its separately proven phase-domain
+contribution; do not set it to zero by assumption.
 
-This recurrence is deliberately symbolic. A valid instantiation must state the message bounds \(M_i\), error bounds \(E_i\), secret bound \(S\), centered component bounds \(B_{0,i},B_{1,i}\), quotient bound for \(k\), and the exact Q/P range hypotheses. If the scale-and-round algorithm changes, this recurrence must be re-derived.
+The separate quantity \(E_h\) in Section 4 bounds the difference between
+this QP integer-lift operator and the centered-modular operator. It is
+not part of the intrinsic QP ledger above. If a modular-path error bound
+is obtained by translating the QP ledger, the exact correction
+\(-t(h_0+h_1s+h_2s^2)\) must be included once, using a signed analysis or
+a conservative bound such as \(E_h\). If the modular operator is analyzed
+directly, derive its own phase ledger instead. Do not combine the
+\(z_i\)- and \(h_j\)-quotients or count either contribution twice.
+
+This recurrence is deliberately symbolic. A valid instantiation must
+state the message bounds \(M_i\), error bounds \(E_i\), secret bound \(S\),
+centered input component bounds needed for \(z_i\) and \(h_j\), quotient
+bound for \(k\), and the exact Q/P range hypotheses. If the scale-and-round
+algorithm or the selected multiplication operator changes, this recurrence
+must be re-derived.
 
 ## 8. Decryption correctness and margin
 
@@ -550,7 +691,7 @@ En cambio, `exact_scale_round_tensor_components` también admite estructuras `Te
 
 This recurrence does not yet include key-switching/relinearization error, deferred-relinearization schedules, bootstrapping, a concrete encryption distribution, an RLWE security estimate, or a final parameter set. Those remain separate obligations.
 
-The integer-lift relation for each input phase and the resulting \(z_i\) contribution are now explicitly derived and bounded in Section 4. The Rust helper also provides a distribution-independent fallback based on centered ciphertext-component representatives modulo \(Q\). This resolves the omission of the lift term from the symbolic ledger; it does not establish that the resulting conservative component bounds are tight or representative of a particular encryption process.
+The integer-lift relation for each input phase and the resulting \(z_i\) contribution are explicitly derived and bounded in Section 4. Section 4 also distinguishes the tensor-coefficient quotients \(h_j\), which quantify the exact discrepancy between the QP integer-lift and centered-modular scale-and-round operators. The Rust helper provides a distribution-independent fallback for the \(z_i\) phase-lift bound based on centered ciphertext-component representatives modulo \(Q\); no corresponding automated \(h_j\) discrepancy ledger is implied by that helper. These derivations do not establish that the conservative component bounds are tight or representative of a particular encryption distribution.r encryption process.
 
 The next implementation gate is to specify the supported ciphertext-generation process and prove the component bounds \(B_{0,i},B_{1,i}\) for that process, or deliberately retain the universal centered-residue fallback and account for its conservatism. In parallel, freeze the supported plaintext representative convention and provide a computable bound for the quotient polynomial \(k\) over the supported message domain. The exact \(Q/P\) reconstruction and range hypotheses in Section 9 must also hold for every supported parameter set.
 
