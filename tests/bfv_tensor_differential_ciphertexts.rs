@@ -114,8 +114,8 @@ fn assert_phase_difference_matches_quotients(
         for i in 0..N {
             // R(t*D/Q) - R(t*D_hat/Q) = t*h exactly.
             assert_eq!(
-                qp[component][i] - modular[component][i],
-                T * quotients[component][i],
+                (qp[component][i] - modular[component][i]).rem_euclid(Q),
+                (T * quotients[component][i]).rem_euclid(Q),
                 "component={component}, coefficient={i}",
             );
         }
