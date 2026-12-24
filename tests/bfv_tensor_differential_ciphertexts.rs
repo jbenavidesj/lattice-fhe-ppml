@@ -80,7 +80,7 @@ fn reconstruct_centered(limbs: &[Vec<u64>]) -> Vec<i128> {
         .collect()
 }
 
-fn scaled_centered(scaled: &ScaledTensorComponents) -> [Vec<Vec<i128>>; 3] {
+fn scaled_centered(scaled: &ScaledTensorComponents) -> [Vec<i128>; 3] {
     core::array::from_fn(|component| reconstruct_centered(&scaled.q_basis[component]))
 }
 
@@ -192,7 +192,7 @@ fn run_case(
         .unwrap();
 
     let qp = scaled_centered(&qp_scaled);
-    let modular: [Vec<Vec<i128>>; 3] = core::array::from_fn(|component| {
+    let modular: [Vec<i128>; 3] = core::array::from_fn(|component| {
         reconstruct_centered(&modular_scaled[component])
     });
     let secret_i128: Vec<i128> = secret.iter().map(|&x| x as i128).collect();
