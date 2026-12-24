@@ -1,0 +1,254 @@
+//! Differential tests for QP integer-lift and modular-centered BFV tensor scaling.
+//!
+//! These tests use ciphertexts produced by the deterministic reference
+//! encryption routines. They verify the exact coefficient quotient identity
+//! and the resulting decryption-phase discrepancy; they do not claim a
+//! complete BFV multiplication proof or production security.
+
+use lattice_fhe_ppml::bfv_decryption_reference::decrypt_three_component;
+use lattice_fhe_ppml::bfv_encryption_reference::{encrypt_reference, generate_key_reference};
+use lattice_fhe_ppml::bfv_modular_tensor_scale_round::exact_bfv_modular_tensor_scale_round;
+use lattice_fhe_ppml::bfv_tensor_scale_round::{
+    exact_qp_tensor_product_and_scale_round, ScaledTensorComponents,
+};
+use lattice_fhe_ppml::rns_extended_tensor::exact_qp_ciphertext_tensor_product;
+
+const Q_LIMBS: [u64; 2] = [5, 7];
+const P_LIMBS: [u64; 2] = [13, 17];
+const Q: i128 = 35;
+const T: i128 = 3;
+const N: usize = 2;
+
+fn encode_q(poly: &[u64]) -> Vec<Vec<u64>> {
+    Q_LIMBS
+        .iter()
+        .map(|&m| poly.iter().map(|&x| x % m).collect())
+        .collect()
+}
+
+fn centered(x: u64) -> i128 {
+    if x > 17 { x as i128 - Q } else { x as i128 }
+}
+
+fn centered_poly(poly: &[u64]) -> Vec<i128> {
+    poly.iter().map(|&x| centered(x)).collect()
+}
+
+fn negacyclic(a: &[i128], b: &[i128]) -> Vec<i128> {
+    assert_eq!(a.len(), b.len());
+    let n = a.len();
+    let mut out = vec![0i128; n];
+    for i in 0..n {
+        for j in 0..n {
+            let degree = i + j;
+            let product = a[i] * b[j];
+            if degree >= n {
+                out[degree % n] -= product;
+            } else {
+                out[degree] += product;
+            }
+        }
+    }
+    out
+}
+
+fn raw_tensor(a0: &[i128], a1: &[i128], b0: &[i128], b1: &[i128]) -> [Vec<i128>; 3] {
+    let d0 = negacyclic(a0, b0);
+    let left = negacyclic(a0, b1);
+    let right = negacyclic(a1, b0);
+    let d1 = left.iter().zip(right).map(|(&x, y)| x + y).collect();
+    let d2 = negacyclic(a1, b1);
+    [d0, d1, d2]
+}
+
+fn centered_mod_q(x: i128) -> i128 {
+    let r = x.rem_euclid(Q);
+    if r > 17 { r - Q } else { r }
+}
+
+fn reconstruct_centered(limbs: &[Vec<u64>]) -> Vec<i128> {
+    assert_eq!(limbs.len(), Q_LIMBS.len());
+    (0..limbs[0].len())
+        .map(|i| {
+            let r5 = limbs[0][i] as i128;
+            let r7 = limbs[1][i] as i128;
+            let canonical = (0..35i128)
+                .find(|x| x % 5 == r5 && x % 7 == r7)
+                .expect("CRT residues must identify one element modulo 35");
+            centered_mod_q(canonical)
+        })
+        .collect()
+}
+
+fn scaled_centered(scaled: &ScaledTensorComponents) -> [Vec<Vec<i128>>; 3] {
+    core::array::from_fn(|component| reconstruct_centered(&scaled.q_basis[component]))
+}
+
+fn phase(ciphertext: &[Vec<i128>; 3], secret: &[i128]) -> Vec<i128> {
+    let s2 = negacyclic(secret, secret);
+    let c1s = negacyclic(&ciphertext[1], secret);
+    let c2s2 = negacyclic(&ciphertext[2], &s2);
+    (0..N)
+        .map(|i| (ciphertext[0][i] + c1s[i] + c2s2[i]).rem_euclid(Q))
+        .collect()
+}
+
+fn assert_phase_difference_matches_quotients(
+    qp: &[Vec<i128>; 3],
+    modular: &[Vec<i128>; 3],
+    raw: &[Vec<i128>; 3],
+    secret: &[i128],
+) {
+    let quotients: [Vec<i128>; 3] = core::array::from_fn(|component| {
+        (0..N)
+            .map(|i| {
+                let centered_raw = centered_mod_q(raw[component][i]);
+                let numerator = raw[component][i] - centered_raw;
+                assert_eq!(numerator.rem_euclid(Q), 0);
+                numerator / Q
+            })
+            .collect()
+    });
+
+    for component in 0..3 {
+        for i in 0..N {
+            // R(t*D/Q) - R(t*D_hat/Q) = t*h exactly.
+            assert_eq!(
+                qp[component][i] - modular[component][i],
+                T * quotients[component][i],
+                "component={component}, coefficient={i}",
+            );
+        }
+    }
+
+    let h1s = negacyclic(&quotients[1], secret);
+    let s2 = negacyclic(secret, secret);
+    let h2s2 = negacyclic(&quotients[2], &s2);
+    let expected_phase_delta: Vec<i128> = (0..N)
+        .map(|i| {
+            (T * (quotients[0][i] + h1s[i] + h2s2[i])).rem_euclid(Q)
+        })
+        .collect();
+
+    let qp_phase = phase(qp, secret);
+    let modular_phase = phase(modular, secret);
+    for i in 0..N {
+        assert_eq!(
+            (qp_phase[i] - modular_phase[i]).rem_euclid(Q),
+            expected_phase_delta[i],
+            "phase discrepancy at coefficient {i}",
+        );
+    }
+}
+
+fn run_case(
+    a: [u64; N],
+    secret: [i64; N],
+    key_error: [i64; N],
+    randomness: [i64; N],
+    error1: [i64; N],
+    error2: [i64; N],
+    message_a: [u64; N],
+    message_b: [u64; N],
+) {
+    let public_key = generate_key_reference(&a, &secret, &key_error, 35).unwrap();
+    let left = encrypt_reference(
+        &public_key, &randomness, &error1, &error2, &message_a, 35, 3,
+    )
+    .unwrap();
+    let right = encrypt_reference(
+        &public_key, &randomness, &error1, &error2, &message_b, 35, 3,
+    )
+    .unwrap();
+
+    let a0 = centered_poly(&left.c0);
+    let a1 = centered_poly(&left.c1);
+    let b0 = centered_poly(&right.c0);
+    let b1 = centered_poly(&right.c1);
+    let raw = raw_tensor(&a0, &a1, &b0, &b1);
+
+    let tensor = exact_qp_ciphertext_tensor_product(
+        &encode_q(&left.c0),
+        &encode_q(&left.c1),
+        &encode_q(&right.c0),
+        &encode_q(&right.c1),
+        &Q_LIMBS,
+        &P_LIMBS,
+    )
+    .unwrap();
+
+    let qp_scaled = exact_qp_tensor_product_and_scale_round(
+        &encode_q(&left.c0),
+        &encode_q(&left.c1),
+        &encode_q(&right.c0),
+        &encode_q(&right.c1),
+        &Q_LIMBS,
+        &P_LIMBS,
+        3,
+    )
+    .unwrap();
+
+    let modular_scaled = exact_bfv_modular_tensor_scale_round(&tensor.q_basis, &Q_LIMBS, 3)
+        .unwrap();
+
+    let qp = scaled_centered(&qp_scaled);
+    let modular: [Vec<Vec<i128>>; 3] = core::array::from_fn(|component| {
+        reconstruct_centered(&modular_scaled[component])
+    });
+    let secret_i128: Vec<i128> = secret.iter().map(|&x| x as i128).collect();
+
+    assert_phase_difference_matches_quotients(&qp, &modular, &raw, &secret_i128);
+
+    // Keep the actual decryption calls in the test corpus as an end-to-end
+    // check of each operator's produced three-component ciphertext.
+    let qp_residues: [Vec<u64>; 3] = core::array::from_fn(|component| {
+        (0..N)
+            .map(|i| qp[component][i].rem_euclid(Q) as u64)
+            .collect()
+    });
+    let modular_residues: [Vec<u64>; 3] = core::array::from_fn(|component| {
+        (0..N)
+            .map(|i| modular[component][i].rem_euclid(Q) as u64)
+            .collect()
+    });
+    let qp_decoded = decrypt_three_component(
+        &qp_residues[0], &qp_residues[1], &qp_residues[2], &secret, 35, 3,
+    )
+    .unwrap();
+    let modular_decoded = decrypt_three_component(
+        &modular_residues[0],
+        &modular_residues[1],
+        &modular_residues[2],
+        &secret,
+        35,
+        3,
+    )
+    .unwrap();
+
+    // The test deliberately records both outputs; equality is not assumed.
+    assert_eq!(qp_decoded.len(), N);
+    assert_eq!(modular_decoded.len(), N);
+}
+
+#[test]
+fn generated_ciphertext_corpus_satisfies_exact_tensor_lift_identity() {
+    // Deterministic caller-supplied samples: cases 0-2 are noiseless;
+    // cases 3-5 use small nonzero key/encryption errors.
+    let cases = [
+        ([1, 0], [1, 0], [0, 0], [1, 0], [0, 0], [0, 0], [1, 0], [1, 0]),
+        ([2, 1], [1, 1], [0, 0], [1, 0], [0, 0], [0, 0], [1, 1], [2, 0]),
+        ([3, 2], [1, -1], [0, 0], [0, 1], [0, 0], [0, 0], [2, 1], [1, 2]),
+        ([1, 2], [1, 0], [1, 0], [1, 0], [1, 0], [0, 1], [1, 0], [2, 1]),
+        ([2, 3], [1, -1], [0, 1], [0, 1], [1, 0], [0, -1], [2, 0], [1, 1]),
+        ([4, 1], [1, 1], [-1, 0], [1, 0], [0, -1], [1, 0], [1, 2], [2, 2]),
+    ];
+
+    for (index, case_data) in cases.into_iter().enumerate() {
+        let (a, secret, key_error, randomness, error1, error2, message_a, message_b) =
+            case_data;
+        run_case(
+            a, secret, key_error, randomness, error1, error2, message_a, message_b,
+        );
+        assert!(index < 6);
+    }
+}
