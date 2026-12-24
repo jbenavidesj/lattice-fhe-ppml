@@ -225,9 +225,9 @@ fn run_case(
     )
     .unwrap();
 
-    // The test deliberately records both outputs; equality is not assumed.
     assert_eq!(qp_decoded.len(), N);
     assert_eq!(modular_decoded.len(), N);
+    qp_decoded != modular_decoded
 }
 
 #[test]
@@ -243,12 +243,19 @@ fn generated_ciphertext_corpus_satisfies_exact_tensor_lift_identity() {
         ([4, 1], [1, 1], [-1, 0], [1, 0], [0, -1], [1, 0], [1, 2], [2, 2]),
     ];
 
-    for (index, case_data) in cases.into_iter().enumerate() {
+    let mut differing_decodings = 0usize;
+    for case_data in cases {
         let (a, secret, key_error, randomness, error1, error2, message_a, message_b) =
             case_data;
-        run_case(
+        if run_case(
             a, secret, key_error, randomness, error1, error2, message_a, message_b,
-        );
-        assert!(index < 6);
+        ) {
+            differing_decodings += 1;
+        }
     }
+
+    assert!(
+        differing_decodings > 0,
+        "the deterministic corpus must expose at least one different decoded result",
+    );
 }
