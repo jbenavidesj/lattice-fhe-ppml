@@ -6,6 +6,6 @@ description = "Research reference arithmetic for a lattice-based FHE project"
 license = "MIT"
 
 [lib]
-path = "lib.rs"
+path = "src/lib.rs"
 
 [dependencies]
