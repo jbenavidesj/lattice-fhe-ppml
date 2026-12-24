@@ -150,7 +150,7 @@ fn run_case(
     error2: [i64; N],
     message_a: [u64; N],
     message_b: [u64; N],
-) {
+) -> bool {
     let public_key = generate_key_reference(&a, &secret, &key_error, 35).unwrap();
     let left = encrypt_reference(
         &public_key, &randomness, &error1, &error2, &message_a, 35, 3,
