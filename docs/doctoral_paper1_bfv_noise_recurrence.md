@@ -496,7 +496,7 @@ This is a bound on the phase cross-terms in the unscaled integer product, not ye
 
 ## 5. Exact plaintext-product lift and floor-scale discrepancy
 
-Let \(m_1,m_2\) be the selected centered integer plaintext lifts. Let \(m_{12}\) be the selected centered representative of their product modulo \(t\), and define the integer polynomial quotient \(k\) coefficientwise by
+For the current `encrypt_reference` interface, let \(m_1,m_2\) be the canonical input plaintext representatives, coefficientwise in \([0,t)\). Do not center these input representatives before multiplying them by \(\Delta\). Let \(m_{12}\) be the selected centered representative of their polynomial product modulo \(t\), and define the integer polynomial quotient \(k\) coefficientwise by
 \[
 m_1m_2=m_{12}+tk.
 \]
@@ -518,6 +518,9 @@ A computable conservative bound follows from message bounds. Suppose
 \|m_i\|_\infty\leq M_i,\qquad
 \|m_{12}\|_\infty\leq M_{12}.
 \]
+For canonical input coefficients, the full-domain choice is
+\(M_i=t-1\). For the centered output representative,
+\(M_{12}=\lfloor t/2\rfloor\) is valid.
 The negacyclic product inequality gives
 \[
 \|m_1m_2\|_\infty\leq NM_1M_2.
