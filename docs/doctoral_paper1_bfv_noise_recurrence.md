@@ -403,7 +403,6 @@ E_{\mathrm{mul,mod}}
 +E_{\delta_{\mathrm{scale}}}
 +tG+E_{\mathrm{round}}.
 \]
-\]
 Here \(E_{\mathrm{round}}\leq
 \tfrac12(1+NS+N^2S^2)\). These are bounds on the pre-reduction
 integer phase decomposition; the final correctness claim still
