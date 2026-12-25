@@ -117,11 +117,13 @@ The tensor ciphertext has three components and its phase polynomial is
 d_0+d_1s+d_2s^2=(c_0+c_1s)(c'_0+c'_1s)\pmod Q.
 \]
 
-Using the phase relations
+For the current `encrypt_reference` interface, the input messages
+\(m_1,m_2\) are canonical coefficient representatives in \([0,t)\).
+The corresponding phase relations are
 \[
 v_1=\Delta m_1+\varepsilon_1,\qquad v_2=\Delta m_2+\varepsilon_2,
 \]
-the formal unscaled product is
+with those canonical input representatives. The formal unscaled product is
 \[
 v_1v_2=\Delta^2m_1m_2+
 \Delta(m_1\varepsilon_2+m_2\varepsilon_1)+\varepsilon_1\varepsilon_2.
@@ -131,7 +133,11 @@ This identity is an integer-polynomial identity for the selected integer lifts o
 x_i:=c_{0,i}+c_{1,i}s=A_i+Qz_i,\qquad
 A_i:=\Delta m_i+\varepsilon_i,
 \]
-where \(z_i\in R\) is an integer polynomial and need not be zero. Then
+where \(z_i\in R\) is an integer polynomial and need not be zero. The
+message bounds \(M_i\) in this input-phase decomposition must therefore
+bound the canonical input domain; for the full interface domain use
+\(M_i=t-1\). The centered output message representative is introduced
+separately after plaintext multiplication. Then
 \[
 x_1x_2=A_1A_2+QZ,\qquad
 Z=z_1A_2+z_2A_1+Qz_1z_2.
@@ -325,8 +331,9 @@ U=\widehat D_0+\widehat D_1s+\widehat D_2s^2.
 \]
 Since the tensor is formed in \(R_Q\), and the input phase
 congruences are \(x_i=A_i+Qz_i\) with
-\(A_i=\Delta m_i+\varepsilon_i\), there is an integer
-polynomial g such that
+\(A_i=\Delta m_i+\varepsilon_i\), where \(m_i\) are the canonical
+input representatives supplied to `encrypt_reference`, there is an
+integer polynomial g such that
 \[
 \boxed{U=A_1A_2+Qg.}
 \]
