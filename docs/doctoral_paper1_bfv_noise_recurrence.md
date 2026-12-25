@@ -697,13 +697,12 @@ Their sum, reported as `combined_pre_rounding_error_bound`,
 bounds \(E_{\mathrm{pre}}\).
 
 These executable fields account for the input phase-lift term associated
-with \(z_i\) on the QP integer-lift path. They do not include the
-operator-discrepancy bound \(E_h\) associated with \(h_j\). Consequently,
-the helper's reported margin is a QP-path margin under the stated
-hypotheses; it is not, by itself, a certificate that the centered-modular
-operator has the same decoding outcome. A modular-path certificate must
-either be derived directly or include the signed \(h_j\) correction (or
-a valid conservative bound for it) exactly once.
+with \\(z_i\\) on the QP integer-lift path. They do not include the
+operator-discrepancy bound \\(E_h\\), nor do they evaluate the direct
+modular quotient \\(g\\) or its bound \\(G\\). The helper's reported
+margin is therefore a QP-path margin, not a certificate for the
+centered-modular operator. Use the separate modular recurrence above
+for a modular-path certificate.
 
 The complete error bound is therefore
 
