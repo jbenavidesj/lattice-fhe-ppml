@@ -162,11 +162,14 @@ The ciphertext is
 c=(c_0,c_1)\in R_Q^2.
 \]
 
-The plaintext coefficients in \(\Delta m\) are interpreted using the
-specified integer representatives before multiplication by \(\Delta\).
-The modular outputs are represented canonically by the implementation;
-the centered-lift convention is applied where required by decryption and
-the noise analysis.
+The plaintext coefficients supplied to `encrypt_reference` are canonical
+representatives in \([0,t)\), and these exact integers are multiplied by
+\(\Delta\). They are not first converted to the centered interval
+\(\mathcal I_t\). The modular ciphertext outputs are represented
+canonically by the implementation; centered lifts are selected later for
+decryption phases and tensor coefficients. Any analysis that uses centered
+plaintext representatives must explicitly account for the change of lift
+from the canonical input representative.
 
 ## 6. Initial decryption phase and encryption error
 
@@ -189,8 +192,10 @@ e_{\mathrm{enc}}=eu+e_1+e_2s.
 \]
 The phase relation is therefore
 \[
-c_0+c_1s=\Delta m+e_{\mathrm{enc}}\pmod Q.
+c_0+c_1s=\Delta m+e_{\mathrm{enc}}\pmod Q,
 \]
+where (m) is the canonical input representative supplied to
+`encrypt_reference`, coefficientwise in \([0,t)\).
 
 This is a modular phase identity. It does not assert that the centered
 representative of the ciphertext phase equals the displayed integer
