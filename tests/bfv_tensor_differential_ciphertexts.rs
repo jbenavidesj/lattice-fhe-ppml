@@ -141,6 +141,100 @@ fn assert_phase_difference_matches_quotients(
     }
 }
 
+
+fn assert_direct_modular_g_bound_and_phase_identity(
+    raw: &[Vec<i128>; 3],
+    modular: &[Vec<i128>; 3],
+    secret: &[i128],
+    key_error: &[i64],
+    randomness: &[i64],
+    error1: &[i64],
+    error2: &[i64],
+    message_a: &[u64],
+    message_b: &[u64],
+) {
+    // encrypt_reference uses canonical input coefficients m in [0,t), not
+    // centered input representatives. For this N=2, eta=1 corpus,
+    // E_enc <= (2N+1)eta = 5 and M_i = t-1 = 2.
+    let key_error: Vec<i128> = key_error.iter().map(|&x| x as i128).collect();
+    let randomness: Vec<i128> = randomness.iter().map(|&x| x as i128).collect();
+    let error1: Vec<i128> = error1.iter().map(|&x| x as i128).collect();
+    let error2: Vec<i128> = error2.iter().map(|&x| x as i128).collect();
+    let epsilon = add_poly(
+        &add_poly(&negacyclic(&key_error, &randomness), &error1),
+        &negacyclic(&error2, secret),
+    );
+
+    let delta = Q / T;
+    let a_phase = |message: &[u64]| -> Vec<i128> {
+        (0..N)
+            .map(|i| delta * message[i] as i128 + epsilon[i])
+            .collect()
+    };
+    let a1 = a_phase(message_a);
+    let a2 = a_phase(message_b);
+
+    let d_hat: [Vec<i128>; 3] =
+        core::array::from_fn(|j| (0..N).map(|i| centered_mod_q(raw[j][i])).collect());
+    let s2 = negacyclic(secret, secret);
+    let u = add_poly(
+        &add_poly(&d_hat[0], &negacyclic(&d_hat[1], secret)),
+        &negacyclic(&d_hat[2], &s2),
+    );
+    let a_product = negacyclic(&a1, &a2);
+
+    let g: Vec<i128> = (0..N)
+        .map(|i| {
+            let numerator = u[i] - a_product[i];
+            assert_eq!(numerator.rem_euclid(Q), 0, "U-A1*A2 must be divisible by Q");
+            numerator / Q
+        })
+        .collect();
+
+    let c_q = Q / 2;
+    let e_enc = 5i128;
+    let g_bound = (c_q * (1 + N as i128 + (N * N) as i128)
+        + N as i128 * (delta * (T - 1) + e_enc).pow(2))
+        / Q;
+    for (i, &coefficient) in g.iter().enumerate() {
+        assert!(
+            coefficient.abs() <= g_bound,
+            "g coefficient {i} exceeds G: {} > {g_bound}",
+            coefficient.abs()
+        );
+    }
+
+    // The modular output representatives are Y_j = R(t*Dhat_j/Q).
+    // Verify the exact rational rounding residual without floating point.
+    let phi_out = add_poly(
+        &add_poly(&modular[0], &negacyclic(&modular[1], secret)),
+        &negacyclic(&modular[2], &s2),
+    );
+    let rounding_residual: Vec<i128> = (0..N)
+        .map(|i| Q * phi_out[i] - T * u[i])
+        .collect();
+    let residual_bound_twice = Q * (1 + N as i128 + (N * N) as i128);
+    for (i, &residual) in rounding_residual.iter().enumerate() {
+        assert!(
+            2 * residual.abs() <= residual_bound_twice,
+            "componentwise rounding residual exceeds its bound at coefficient {i}"
+        );
+    }
+
+    for i in 0..N {
+        assert_eq!(
+            Q * phi_out[i],
+            T * a_product[i] + Q * T * g[i] + rounding_residual[i],
+            "direct modular phase identity failed at coefficient {i}"
+        );
+    }
+}
+
+fn add_poly(a: &[i128], b: &[i128]) -> Vec<i128> {
+    assert_eq!(a.len(), b.len());
+    a.iter().zip(b).map(|(&x, &y)| x + y).collect()
+}
+
 fn run_case(
     a: [u64; N],
     secret: [i64; N],
@@ -198,6 +292,17 @@ fn run_case(
     let secret_i128: Vec<i128> = secret.iter().map(|&x| x as i128).collect();
 
     assert_phase_difference_matches_quotients(&qp, &modular, &raw, &secret_i128);
+    assert_direct_modular_g_bound_and_phase_identity(
+        &raw,
+        &modular,
+        &secret_i128,
+        &key_error,
+        &randomness,
+        &error1,
+        &error2,
+        &message_a,
+        &message_b,
+    );
 
     // Keep the actual decryption calls in the test corpus as an end-to-end
     // check of each operator's produced three-component ciphertext.
