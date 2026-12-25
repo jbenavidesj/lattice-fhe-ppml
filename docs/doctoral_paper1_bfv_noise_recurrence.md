@@ -713,22 +713,22 @@ E_{\mathrm{final}}\leq E_{\mathrm{pre}}+
 \]
 
 For the direct centered-modular path, define
-\\[
-E_{\\mathrm{pre,mod}}
-=E_{\\mathrm{cross}}+E_{\\delta_{\\mathrm{scale}}}+tG.
-\\]
+\[
+E_{\mathrm{pre,mod}}
+=E_{\mathrm{cross}}+E_{\delta_{\mathrm{scale}}}+tG.
+\]
 Its complete sufficient bound, including componentwise rounding, is
-\\[
-\\boxed{
-E_{\\mathrm{final,mod}}
-\\leq E_{\\mathrm{pre,mod}}
-+\\frac12+\\frac{NS}{2}+\\frac{N^2S^2}{2}.
+\[
+\boxed{
+E_{\mathrm{final,mod}}
+\leq E_{\mathrm{pre,mod}}
++\frac12+\frac{NS}{2}+\frac{N^2S^2}{2}.
 }
-\\]
+\]
 The corresponding strict decoding condition is
-\\[
-tE_{\\mathrm{final,mod}}+Mr<Q/2.
-\\]
+\[
+tE_{\mathrm{final,mod}}+Mr<Q/2.
+\]
 This is a mathematical modular-path recurrence, not a result reported
 by the current Rust QP margin helper.
 
