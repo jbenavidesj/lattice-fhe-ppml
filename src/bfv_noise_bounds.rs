@@ -154,13 +154,17 @@ pub fn twice_weighted_tensor_rounding_bound(
 ///
 /// # Caller preconditions
 ///
-/// - `message_bound_1` and `message_bound_2` bound the centered
-///   plaintext representatives of the two input ciphertexts.
-/// - `phase_error_bound_1` and `phase_error_bound_2` bound their
+/// - `message_bound_1` and `message_bound_2` bound the coefficient
+///   magnitudes of the exact input plaintext representatives used in the
+///   phase relations. For the current `encrypt_reference` interface these
+///   representatives are canonical in [0,t), so the full-domain bounds are
+///   M1 = M2 = t - 1; do not substitute centered-input bounds.
+/// - `phase_error_bound_1` and `phase_error_bound_2` bound the
 ///   corresponding pre-multiplication phase errors.
 /// - `product_message_bound` bounds the centered representative of
-///   the plaintext product modulo t.
-/// - The centered plaintext representative convention and the
+///   the plaintext product modulo t (for the full centered output domain,
+///   floor(t/2)).
+/// - The canonical-input / centered-output convention and the coefficientwise
 ///   quotient bound for k satisfy the recurrence documented in
 ///   `docs/doctoral_paper1_bfv_noise_recurrence.md`.
 ///
