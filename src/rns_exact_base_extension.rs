@@ -43,7 +43,8 @@ fn validate_basis(basis: &[u64]) -> Result<(), BaseExtensionError> {
 
 fn product_u128(basis: &[u64]) -> Result<u128, BaseExtensionError> {
     basis.iter().try_fold(1u128, |acc, &q| {
-        acc.checked_mul(q as u128).ok_or(BaseExtensionError::ProductOverflow)
+        acc.checked_mul(q as u128)
+            .ok_or(BaseExtensionError::ProductOverflow)
     })
 }
 
@@ -62,10 +63,7 @@ fn inverse_mod(a: u64, modulus: u64) -> Result<u64, BaseExtensionError> {
     Ok(old_s.rem_euclid(modulus as i128) as u64)
 }
 
-fn mixed_radix_digits(
-    residues: &[u64],
-    source: &[u64],
-) -> Result<Vec<u64>, BaseExtensionError> {
+fn mixed_radix_digits(residues: &[u64], source: &[u64]) -> Result<Vec<u64>, BaseExtensionError> {
     validate_basis(source)?;
     if residues.len() != source.len() {
         return Err(BaseExtensionError::WrongResidueCount);
@@ -87,8 +85,7 @@ fn mixed_radix_digits(
             prefix = ((prefix as u128 * (source[j] % qi) as u128) % qi as u128) as u64;
         }
         let inverse = inverse_mod(prefix, qi)?;
-        let difference = (residues[i] as u128 + qi as u128 - partial as u128)
-            % qi as u128;
+        let difference = (residues[i] as u128 + qi as u128 - partial as u128) % qi as u128;
         let digit = (difference * inverse as u128 % qi as u128) as u64;
         digits.push(digit);
     }
@@ -124,9 +121,11 @@ pub fn exact_centered_base_extend_u128(
         let term = (digit as u128)
             .checked_mul(prefix)
             .ok_or(BaseExtensionError::ProductOverflow)?;
-        canonical = canonical.checked_add(term)
+        canonical = canonical
+            .checked_add(term)
             .ok_or(BaseExtensionError::ProductOverflow)?;
-        prefix = prefix.checked_mul(modulus as u128)
+        prefix = prefix
+            .checked_mul(modulus as u128)
             .ok_or(BaseExtensionError::ProductOverflow)?;
     }
     if canonical >= q_product {
@@ -143,13 +142,11 @@ pub fn exact_centered_base_extend_u128(
         for (&digit, &q_modulus) in digits.iter().zip(source) {
             let term = (digit as u128 * radix_prefix as u128) % p as u128;
             value = ((value as u128 + term) % p as u128) as u64;
-            radix_prefix = (radix_prefix as u128 * (q_modulus % p) as u128
-                % p as u128) as u64;
+            radix_prefix = (radix_prefix as u128 * (q_modulus % p) as u128 % p as u128) as u64;
         }
         if is_negative {
             let q_mod_p = (q_product % p as u128) as u64;
-            value = ((value as u128 + p as u128 - q_mod_p as u128)
-                % p as u128) as u64;
+            value = ((value as u128 + p as u128 - q_mod_p as u128) % p as u128) as u64;
         }
         output.push(value);
     }
@@ -161,7 +158,10 @@ mod tests {
     use super::*;
 
     fn encode(x: i128, basis: &[u64]) -> Vec<u64> {
-        basis.iter().map(|&q| x.rem_euclid(q as i128) as u64).collect()
+        basis
+            .iter()
+            .map(|&q| x.rem_euclid(q as i128) as u64)
+            .collect()
     }
 
     #[test]
@@ -170,7 +170,8 @@ mod tests {
         let target = [17, 19];
         let q = 5i128 * 7 * 13;
         for x in -(q / 2)..=(q / 2) {
-            let got = exact_centered_base_extend_u128(&encode(x, &source), &source, &target).unwrap();
+            let got =
+                exact_centered_base_extend_u128(&encode(x, &source), &source, &target).unwrap();
             assert_eq!(got, encode(x, &target), "x={x}");
         }
     }
@@ -186,7 +187,8 @@ mod tests {
             state ^= state >> 7;
             state ^= state << 17;
             let x = (state as i128).rem_euclid(q) - q / 2;
-            let got = exact_centered_base_extend_u128(&encode(x, &source), &source, &target).unwrap();
+            let got =
+                exact_centered_base_extend_u128(&encode(x, &source), &source, &target).unwrap();
             assert_eq!(got, encode(x, &target));
         }
     }
