@@ -27,7 +27,11 @@ fn encode_q(poly: &[u64]) -> Vec<Vec<u64>> {
 }
 
 fn centered(x: u64) -> i128 {
-    if x > 17 { x as i128 - Q } else { x as i128 }
+    if x > 17 {
+        x as i128 - Q
+    } else {
+        x as i128
+    }
 }
 
 fn centered_poly(poly: &[u64]) -> Vec<i128> {
@@ -63,7 +67,11 @@ fn raw_tensor(a0: &[i128], a1: &[i128], b0: &[i128], b1: &[i128]) -> [Vec<i128>;
 
 fn centered_mod_q(x: i128) -> i128 {
     let r = x.rem_euclid(Q);
-    if r > 17 { r - Q } else { r }
+    if r > 17 {
+        r - Q
+    } else {
+        r
+    }
 }
 
 fn reconstruct_centered(limbs: &[Vec<u64>]) -> Vec<i128> {
@@ -125,9 +133,7 @@ fn assert_phase_difference_matches_quotients(
     let s2 = negacyclic(secret, secret);
     let h2s2 = negacyclic(&quotients[2], &s2);
     let expected_phase_delta: Vec<i128> = (0..N)
-        .map(|i| {
-            (T * (quotients[0][i] + h1s[i] + h2s2[i])).rem_euclid(Q)
-        })
+        .map(|i| (T * (quotients[0][i] + h1s[i] + h2s2[i])).rem_euclid(Q))
         .collect();
 
     let qp_phase = phase(qp, secret);
@@ -140,7 +146,6 @@ fn assert_phase_difference_matches_quotients(
         );
     }
 }
-
 
 fn assert_direct_modular_g_bound_and_phase_identity(
     raw: &[Vec<i128>; 3],
@@ -210,9 +215,7 @@ fn assert_direct_modular_g_bound_and_phase_identity(
         &add_poly(&modular[0], &negacyclic(&modular[1], secret)),
         &negacyclic(&modular[2], &s2),
     );
-    let rounding_residual: Vec<i128> = (0..N)
-        .map(|i| Q * phi_out[i] - T * u[i])
-        .collect();
+    let rounding_residual: Vec<i128> = (0..N).map(|i| Q * phi_out[i] - T * u[i]).collect();
     let residual_bound_twice = Q * (1 + N as i128 + (N * N) as i128);
     for (i, &residual) in rounding_residual.iter().enumerate() {
         assert!(
@@ -247,11 +250,23 @@ fn run_case(
 ) -> bool {
     let public_key = generate_key_reference(&a, &secret, &key_error, 35).unwrap();
     let left = encrypt_reference(
-        &public_key, &randomness, &error1, &error2, &message_a, 35, 3,
+        &public_key,
+        &randomness,
+        &error1,
+        &error2,
+        &message_a,
+        35,
+        3,
     )
     .unwrap();
     let right = encrypt_reference(
-        &public_key, &randomness, &error1, &error2, &message_b, 35, 3,
+        &public_key,
+        &randomness,
+        &error1,
+        &error2,
+        &message_b,
+        35,
+        3,
     )
     .unwrap();
 
@@ -282,13 +297,12 @@ fn run_case(
     )
     .unwrap();
 
-    let modular_scaled = exact_bfv_modular_tensor_scale_round(&tensor.q_basis, &Q_LIMBS, 3)
-        .unwrap();
+    let modular_scaled =
+        exact_bfv_modular_tensor_scale_round(&tensor.q_basis, &Q_LIMBS, 3).unwrap();
 
     let qp = scaled_centered(&qp_scaled);
-    let modular: [Vec<i128>; 3] = core::array::from_fn(|component| {
-        reconstruct_centered(&modular_scaled[component])
-    });
+    let modular: [Vec<i128>; 3] =
+        core::array::from_fn(|component| reconstruct_centered(&modular_scaled[component]));
     let secret_i128: Vec<i128> = secret.iter().map(|&x| x as i128).collect();
 
     assert_phase_difference_matches_quotients(&qp, &modular, &raw, &secret_i128);
@@ -317,7 +331,12 @@ fn run_case(
             .collect()
     });
     let qp_decoded = decrypt_three_component(
-        &qp_residues[0], &qp_residues[1], &qp_residues[2], &secret, 35, 3,
+        &qp_residues[0],
+        &qp_residues[1],
+        &qp_residues[2],
+        &secret,
+        35,
+        3,
     )
     .unwrap();
     let modular_decoded = decrypt_three_component(
@@ -340,18 +359,71 @@ fn generated_ciphertext_corpus_satisfies_exact_tensor_lift_identity() {
     // Deterministic caller-supplied samples: cases 0-2 are noiseless;
     // cases 3-5 use small nonzero key/encryption errors.
     let cases = [
-        ([1, 0], [1, 0], [0, 0], [1, 0], [0, 0], [0, 0], [1, 0], [1, 0]),
-        ([2, 1], [1, 1], [0, 0], [1, 0], [0, 0], [0, 0], [1, 1], [2, 0]),
-        ([3, 2], [1, -1], [0, 0], [0, 1], [0, 0], [0, 0], [2, 1], [1, 2]),
-        ([1, 2], [1, 0], [1, 0], [1, 0], [1, 0], [0, 1], [1, 0], [2, 1]),
-        ([2, 3], [1, -1], [0, 1], [0, 1], [1, 0], [0, -1], [2, 0], [1, 1]),
-        ([4, 1], [1, 1], [-1, 0], [1, 0], [0, -1], [1, 0], [1, 2], [2, 2]),
+        (
+            [1, 0],
+            [1, 0],
+            [0, 0],
+            [1, 0],
+            [0, 0],
+            [0, 0],
+            [1, 0],
+            [1, 0],
+        ),
+        (
+            [2, 1],
+            [1, 1],
+            [0, 0],
+            [1, 0],
+            [0, 0],
+            [0, 0],
+            [1, 1],
+            [2, 0],
+        ),
+        (
+            [3, 2],
+            [1, -1],
+            [0, 0],
+            [0, 1],
+            [0, 0],
+            [0, 0],
+            [2, 1],
+            [1, 2],
+        ),
+        (
+            [1, 2],
+            [1, 0],
+            [1, 0],
+            [1, 0],
+            [1, 0],
+            [0, 1],
+            [1, 0],
+            [2, 1],
+        ),
+        (
+            [2, 3],
+            [1, -1],
+            [0, 1],
+            [0, 1],
+            [1, 0],
+            [0, -1],
+            [2, 0],
+            [1, 1],
+        ),
+        (
+            [4, 1],
+            [1, 1],
+            [-1, 0],
+            [1, 0],
+            [0, -1],
+            [1, 0],
+            [1, 2],
+            [2, 2],
+        ),
     ];
 
     let mut differing_decodings = 0usize;
     for case_data in cases {
-        let (a, secret, key_error, randomness, error1, error2, message_a, message_b) =
-            case_data;
+        let (a, secret, key_error, randomness, error1, error2, message_a, message_b) = case_data;
         if run_case(
             a, secret, key_error, randomness, error1, error2, message_a, message_b,
         ) {
