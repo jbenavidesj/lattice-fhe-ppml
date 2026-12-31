@@ -2,39 +2,39 @@
 
 ## Audit basis
 
-This document records the current repository-level implementation status based on the Rust package structure, the documented modules, and the reported native test results.
+This document records the repository-level implementation status based on the Cargo package configuration, the active library exports, the source files, and the available validation records.
 
-The Cargo package is named `lattice-fhe-ppml`, uses Rust edition 2021, and exposes its library through the root-level `lib.rs`.
+The Cargo package is named `lattice-fhe-ppml`, uses Rust edition 2021, and declares `src/lib.rs` as its library entry point in `Cargo.toml`. The root-level `lib.rs` is not the active Cargo library entry point under the current package configuration.
 
-The reported native library test suite completed with 156 passing tests and zero failures. Formatting and whitespace checks were also reported successful. This is a record of module-level validation, not an end-to-end FHE certification.
+The active library exports 11 modules:
+
+- `big_uint32`
+- `bfv_decryption_reference`
+- `bfv_encryption_reference`
+- `bfv_noise_bounds`
+- `bfv_scale_round`
+- `bfv_tensor_scale_round`
+- `bfv_modular_tensor_scale_round`
+- `rns_exact_base_extension`
+- `rns_extended_tensor`
+- `rns_multiprecision_base_extension`
+- `rns_negacyclic_tensor`
 
 ## Observed implementation state
 
-The repository contains reference components in the following areas:
+The active Cargo library contains reference components for multiprecision integer arithmetic, BFV encryption/decryption arithmetic, symbolic and checked noise bounds, scale-and-round operations, modular tensor operations, and RNS/CRT base-extension and tensor operations.
 
-- Exact integer and negacyclic polynomial arithmetic.
-- Generic single-modulus modular polynomial arithmetic.
-- AsymRed scalar modular reduction under its documented modulus and operand restrictions.
-- RNS negacyclic tensor arithmetic.
-- Multiprecision integer arithmetic and exact centered CRT base extension.
-- Extended Q/P basis tensor-product construction.
-- Exact Q/P reconstruction and scale-and-round reference operations.
-- Two- and three-component BFV reference decryption arithmetic.
-- Symbolic and checked noise-bound and decoding-margin helpers.
-- Documentation of construction assumptions, encryption-phase bounds, multiplication lifts, and correctness constraints.
-- A reference benchmark for selected arithmetic operations.
+These components provide a meaningful arithmetic and mathematical reference foundation. Their presence does not, by itself, establish that the complete BFV construction has been implemented.
 
-The Q/P reference path includes basis validation, exact multiprecision reconstruction, and explicit range checks. The integrated tensor-product path constructs both basis representations from common centered integer representatives. Generic interfaces that accept Q/P residues independently cannot, by themselves, prove that those residues encode the same integers; their documented caller preconditions remain relevant.
+The Q/P reference path and its reconstruction operations must be assessed under their explicit basis, range, and centered-representative preconditions. Generic interfaces that accept residues independently cannot, by themselves, prove that those residues encode the same integers; caller-side preconditions remain relevant.
 
 ## Integration assessment
 
-The repository has progressed beyond a standalone scalar arithmetic component. It now contains a substantial set of BFV/RNS reference arithmetic modules and mathematical analyses.
+The repository has progressed beyond a standalone scalar arithmetic component. It contains multiple BFV/RNS reference modules and mathematical analyses.
 
-However, these components do not yet form a complete BFV or FHE implementation.
+However, the current repository evidence does not establish:
 
-In particular, the current evidence does not establish:
-
-- complete key generation and encryption;
+- complete, production-grade key generation and encryption;
 - a production NTT implementation;
 - functional key switching and relinearization;
 - complete leveled circuit evaluation;
@@ -43,15 +43,19 @@ In particular, the current evidence does not establish:
 - constant-time execution or side-channel resistance;
 - bootstrapping or refresh.
 
-Reference decryption code is not a substitute for key generation and encryption. Noise-bound helpers are conditional on their documented input bounds and do not automatically establish a valid bound ledger for arbitrary circuits. Exact Q/P arithmetic is not, by itself, a complete BFV multiplication/evaluation pipeline.
+Reference encryption/decryption arithmetic is not a substitute for a complete cryptographic key-generation and encryption pipeline. Noise-bound helpers are conditional on their documented input bounds and do not automatically establish a valid bound ledger for arbitrary circuits. Exact Q/P arithmetic is not, by itself, a complete BFV multiplication/evaluation pipeline.
 
-## Validation evidence and its limits
+## Test-count and validation evidence
 
-The latest reported native library suite contains 156 passing tests. These tests validate the behaviors exercised by their test cases and the assumptions encoded in the corresponding modules.
+A static inspection of the current package source identified 147 test annotations in the active source modules and 4 integration-test annotations under `tests/`, for a total of 151 source-level test annotations.
+
+This count is **not** an execution result. It does not prove that the tests compile or pass in the current revision. A fresh `cargo test` run must be performed and recorded before stating a current passing-test total.
+
+Earlier repository documentation reported 156 passing tests, as well as successful formatting and whitespace checks. Those historical claims are retained only as previously reported results; they are not independently verified for the current revision. The prior audit incorrectly identified the root-level `lib.rs` as the Cargo entry point, which is inconsistent with `Cargo.toml`. The historical test count must therefore not be represented as a verified current result without reproducing the run.
 
 The reference benchmark measures selected arithmetic operations. It must not be interpreted as a complete FHE benchmark or as evidence of a performance improvement over another scheme.
 
-No security estimate or security proof is established by the test suite.
+No security estimate or security proof is established by a test suite.
 
 ## Remaining integration gates
 
