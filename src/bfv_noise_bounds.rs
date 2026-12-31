@@ -818,6 +818,168 @@ pub fn bfv_multiplication_margin_with_centered_components(
     })
 }
 
+/// Auditable result for the direct centered-modular BFV multiplication path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModularMultiplicationMarginReport {
+    /// Ceiling bound for E_cross + E_delta_scale.
+    pub base_pre_rounding_error_bound: u128,
+    /// Bound G for the modular quotient in the direct modular recurrence.
+    pub modular_quotient_bound: u128,
+    /// The corresponding phase contribution t*G.
+    pub modular_quotient_error_bound: u128,
+    /// Sum of the base and modular-quotient contributions.
+    pub combined_pre_rounding_error_bound: u128,
+    /// Twice the coefficientwise component-rounding bound.
+    pub twice_rounding_error_bound: u128,
+    /// Left-hand side of the strict doubled decoding inequality.
+    pub doubled_margin_lhs: u128,
+    /// Right-hand side of the strict doubled decoding inequality (Q).
+    pub doubled_margin_rhs: u128,
+    pub holds: bool,
+}
+
+/// Bounds the direct centered-modular quotient G:
+///
+/// G = floor((floor(Q/2)*(1 + N*S + N^2*S^2)
+///            + N*(Delta*M1 + E1)*(Delta*M2 + E2)) / Q),
+/// where Delta=floor(Q/t).
+///
+/// The inputs are caller-supplied coefficientwise bounds. This helper
+/// evaluates the documented symbolic bound; it does not establish the
+/// provenance of those bounds or implement ciphertext multiplication.
+pub fn bfv_modular_tensor_quotient_bound(
+    ring_dimension: usize,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    secret_coefficient_bound: u128,
+    message_bound_1: u128,
+    phase_error_bound_1: u128,
+    message_bound_2: u128,
+    phase_error_bound_2: u128,
+) -> Result<u128, BoundError> {
+    if ring_dimension == 0 {
+        return Err(BoundError::ZeroRingDimension);
+    }
+    if plaintext_modulus < 2 || ciphertext_modulus < plaintext_modulus {
+        return Err(BoundError::InvalidModulus);
+    }
+
+    let n = u128::try_from(ring_dimension).map_err(|_| BoundError::DimensionOverflow)?;
+    let delta = ciphertext_modulus / plaintext_modulus;
+    let ns = n
+        .checked_mul(secret_coefficient_bound)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let n2s2 = n
+        .checked_mul(n)
+        .and_then(|v| v.checked_mul(secret_coefficient_bound))
+        .and_then(|v| v.checked_mul(secret_coefficient_bound))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let phase_weight = 1u128
+        .checked_add(ns)
+        .and_then(|v| v.checked_add(n2s2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    let phase_bound = (ciphertext_modulus / 2)
+        .checked_mul(phase_weight)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let input_phase_bound_1 = delta
+        .checked_mul(message_bound_1)
+        .and_then(|v| v.checked_add(phase_error_bound_1))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let input_phase_bound_2 = delta
+        .checked_mul(message_bound_2)
+        .and_then(|v| v.checked_add(phase_error_bound_2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let product_bound = n
+        .checked_mul(input_phase_bound_1)
+        .and_then(|v| v.checked_mul(input_phase_bound_2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let numerator = phase_bound
+        .checked_add(product_bound)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    Ok(numerator / ciphertext_modulus)
+}
+
+/// Evaluates the strict decoding margin for the direct centered-modular
+/// multiplication recurrence:
+///
+/// E_pre,mod <= E_cross + E_delta_scale + t*G,
+/// E_final,mod <= E_pre,mod + (1 + N*S + N^2*S^2)/2.
+///
+/// The returned report keeps G separate from the QP phase-lift term. The
+/// doubled comparison is exact and rejects equality. Caller-supplied message,
+/// phase-error, and secret bounds must be valid for the supported domain.
+pub fn bfv_modular_multiplication_margin(
+    ring_dimension: usize,
+    secret_coefficient_bound: u128,
+    plaintext_modulus: u128,
+    ciphertext_modulus: u128,
+    message_bound_1: u128,
+    message_bound_2: u128,
+    phase_error_bound_1: u128,
+    phase_error_bound_2: u128,
+    product_message_bound: u128,
+) -> Result<ModularMultiplicationMarginReport, BoundError> {
+    let base = bfv_multiplication_pre_rounding_error_bound(
+        ring_dimension,
+        plaintext_modulus,
+        ciphertext_modulus,
+        message_bound_1,
+        message_bound_2,
+        phase_error_bound_1,
+        phase_error_bound_2,
+        product_message_bound,
+    )?;
+    let quotient = bfv_modular_tensor_quotient_bound(
+        ring_dimension,
+        plaintext_modulus,
+        ciphertext_modulus,
+        secret_coefficient_bound,
+        message_bound_1,
+        phase_error_bound_1,
+        message_bound_2,
+        phase_error_bound_2,
+    )?;
+    let quotient_error = plaintext_modulus
+        .checked_mul(quotient)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let combined = base
+        .checked_add(quotient_error)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let twice_rounding =
+        twice_weighted_tensor_rounding_bound(ring_dimension, secret_coefficient_bound)?;
+    let twice_pre = combined
+        .checked_mul(2)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let scaled_error = plaintext_modulus
+        .checked_mul(
+            twice_pre
+                .checked_add(twice_rounding)
+                .ok_or(BoundError::ArithmeticOverflow)?,
+        )
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let remainder = ciphertext_modulus % plaintext_modulus;
+    let message_remainder = product_message_bound
+        .checked_mul(remainder)
+        .and_then(|v| v.checked_mul(2))
+        .ok_or(BoundError::ArithmeticOverflow)?;
+    let lhs = scaled_error
+        .checked_add(message_remainder)
+        .ok_or(BoundError::ArithmeticOverflow)?;
+
+    Ok(ModularMultiplicationMarginReport {
+        base_pre_rounding_error_bound: base,
+        modular_quotient_bound: quotient,
+        modular_quotient_error_bound: quotient_error,
+        combined_pre_rounding_error_bound: combined,
+        twice_rounding_error_bound: twice_rounding,
+        doubled_margin_lhs: lhs,
+        doubled_margin_rhs: ciphertext_modulus,
+        holds: lhs < ciphertext_modulus,
+    })
+}
+
 /// Conservative coefficientwise bounds for the three raw tensor components
 /// of two two-component ciphertexts. This bounds polynomial products before
 /// BFV scale-and-round; it is not yet a decryption-noise recurrence.
@@ -1651,6 +1813,87 @@ mod tests {
             super::strict_tensor_decoding_margin_holds(2, u128::MAX, 0, 1, 3, 25, 1,),
             Err(BoundError::ArithmeticOverflow)
         );
+    }
+
+    #[test]
+    fn modular_quotient_bound_matches_independent_integer_formula() {
+        for n in 1u128..=3 {
+            for t in 2u128..=6 {
+                for q in t..=15 {
+                    for secret in 0u128..=2 {
+                        for m1 in 0u128..=2 {
+                            for e1 in 0u128..=2 {
+                                for m2 in 0u128..=2 {
+                                    for e2 in 0u128..=2 {
+                                        let delta = q / t;
+                                        let phase_weight = 1 + n * secret + n * n * secret * secret;
+                                        let numerator = (q / 2) * phase_weight
+                                            + n * (delta * m1 + e1) * (delta * m2 + e2);
+                                        let expected = numerator / q;
+                                        let actual = super::bfv_modular_tensor_quotient_bound(
+                                            n as usize, t, q, secret, m1, e1, m2, e2,
+                                        )
+                                        .unwrap();
+                                        assert_eq!(
+                                            actual, expected,
+                                            "N={n}, t={t}, Q={q}, S={secret}, M1={m1}, E1={e1}, M2={m2}, E2={e2}"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn modular_quotient_bound_rejects_invalid_inputs_and_overflow() {
+        assert_eq!(
+            super::bfv_modular_tensor_quotient_bound(0, 3, 35, 1, 1, 0, 1, 0),
+            Err(BoundError::ZeroRingDimension)
+        );
+        assert_eq!(
+            super::bfv_modular_tensor_quotient_bound(2, 1, 35, 1, 1, 0, 1, 0),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_modular_tensor_quotient_bound(2, 35, 3, 1, 1, 0, 1, 0),
+            Err(BoundError::InvalidModulus)
+        );
+        assert_eq!(
+            super::bfv_modular_tensor_quotient_bound(2, 3, 35, u128::MAX, 1, 0, 1, 0,),
+            Err(BoundError::ArithmeticOverflow)
+        );
+    }
+
+    #[test]
+    fn modular_margin_accepts_positive_margin() {
+        let report = super::bfv_modular_multiplication_margin(1, 0, 2, 100, 0, 0, 0, 0, 0).unwrap();
+        assert_eq!(report.base_pre_rounding_error_bound, 0);
+        assert_eq!(report.modular_quotient_bound, 0);
+        assert_eq!(report.modular_quotient_error_bound, 0);
+        assert_eq!(report.twice_rounding_error_bound, 1);
+        assert_eq!(report.doubled_margin_lhs, 2);
+        assert_eq!(report.doubled_margin_rhs, 100);
+        assert!(report.holds);
+    }
+
+    #[test]
+    fn modular_margin_rejects_exact_equality() {
+        let report = super::bfv_modular_multiplication_margin(1, 0, 2, 2, 0, 0, 0, 0, 0).unwrap();
+        assert_eq!(report.doubled_margin_lhs, 2);
+        assert_eq!(report.doubled_margin_rhs, 2);
+        assert!(!report.holds);
+    }
+
+    #[test]
+    fn modular_margin_rejects_insufficient_margin() {
+        let report = super::bfv_modular_multiplication_margin(1, 0, 2, 3, 0, 0, 0, 0, 1).unwrap();
+        assert_eq!(report.doubled_margin_lhs, 8);
+        assert_eq!(report.doubled_margin_rhs, 3);
+        assert!(!report.holds);
     }
 
     #[test]
