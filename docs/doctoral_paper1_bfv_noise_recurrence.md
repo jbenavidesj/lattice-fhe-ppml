@@ -805,7 +805,7 @@ Because the universal component bound permits every centered residue modulo Q, t
 
 The Rust helper `bfv_modular_tensor_quotient_bound` evaluates the
 distribution-independent quotient bound
-[
+\[
 G=
 \left\lfloor
 \frac{
@@ -813,7 +813,7 @@ G=
 +N(\Delta M_1+E_1)(\Delta M_2+E_2)
 }{Q}
 \right\rfloor.
-]
+\]
 The helper `bfv_modular_multiplication_margin` then combines
 `bfv_multiplication_pre_rounding_error_bound` (the integer ceiling for
 \(E_{\mathrm{cross}}+E_{\delta_{\mathrm{scale}}}\)) with \(tG\),
