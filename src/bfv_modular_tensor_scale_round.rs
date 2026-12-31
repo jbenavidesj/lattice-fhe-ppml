@@ -81,7 +81,9 @@ fn reconstruct_centered(
 
     // Center in [-floor(Q/2), ceil(Q/2)-1]; Q/2 maps negative for even Q.
     let mut threshold = product.clone();
-    threshold.sub_assign(&BigUint32::from_u64(1)).expect("Q is positive");
+    threshold
+        .sub_assign(&BigUint32::from_u64(1))
+        .expect("Q is positive");
     threshold.div2_assign();
 
     if canonical.cmp_mag(&threshold) == Ordering::Greater {
@@ -95,7 +97,11 @@ fn reconstruct_centered(
 
 fn encode_signed(negative: bool, magnitude: &BigUint32, modulus: u64) -> u64 {
     let residue = magnitude.rem_u64(modulus).expect("positive modulus");
-    if negative && residue != 0 { modulus - residue } else { residue }
+    if negative && residue != 0 {
+        modulus - residue
+    } else {
+        residue
+    }
 }
 
 /// Scale each coefficient of d0, d1, and d2 from its centered representative
@@ -134,8 +140,7 @@ pub fn exact_bfv_modular_tensor_scale_round(
     if ring_dimension == 0 {
         return Err(ModularTensorScaleRoundError::PolynomialDimensionMismatch);
     }
-    u64::try_from(ring_dimension)
-        .map_err(|_| ModularTensorScaleRoundError::DimensionOverflow)?;
+    u64::try_from(ring_dimension).map_err(|_| ModularTensorScaleRoundError::DimensionOverflow)?;
 
     for component in tensor_q {
         if component.len() != q_moduli.len() {
@@ -165,8 +170,7 @@ pub fn exact_bfv_modular_tensor_scale_round(
 
             let mut numerator = magnitude.clone();
             numerator.mul_u64_assign(plaintext_modulus);
-            let (mut quotient, remainder) =
-                numerator.div_rem(&q_product).expect("Q is positive");
+            let (mut quotient, remainder) = numerator.div_rem(&q_product).expect("Q is positive");
 
             // For -a/Q, ties must not increment the magnitude; for +a/Q,
             // ties do increment. This implements floor(x + 1/2).
@@ -191,13 +195,18 @@ pub fn exact_bfv_modular_tensor_scale_round(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        exact_bfv_modular_tensor_scale_round, ModularTensorScaleRoundError,
-    };
+    use super::{exact_bfv_modular_tensor_scale_round, ModularTensorScaleRoundError};
 
     fn encode(values: &[i128], basis: &[u64]) -> Vec<Vec<u64>> {
-        basis.iter().map(|&m| values.iter()
-            .map(|&x| x.rem_euclid(m as i128) as u64).collect()).collect()
+        basis
+            .iter()
+            .map(|&m| {
+                values
+                    .iter()
+                    .map(|&x| x.rem_euclid(m as i128) as u64)
+                    .collect()
+            })
+            .collect()
     }
 
     fn round_ties_positive(numerator: i128, denominator: i128) -> i128 {
@@ -218,14 +227,20 @@ mod tests {
         let q_product = 35i128;
 
         for c in 0..3 {
-            let expected: Vec<u64> = values[c].iter().map(|&x| {
-                let centered = x.rem_euclid(q_product);
-                let centered = if centered > q_product / 2 { centered - q_product } else { centered };
-                round_ties_positive(3 * centered, q_product).rem_euclid(q_product) as u64
-            }).collect();
+            let expected: Vec<u64> = values[c]
+                .iter()
+                .map(|&x| {
+                    let centered = x.rem_euclid(q_product);
+                    let centered = if centered > q_product / 2 {
+                        centered - q_product
+                    } else {
+                        centered
+                    };
+                    round_ties_positive(3 * centered, q_product).rem_euclid(q_product) as u64
+                })
+                .collect();
             for (limb_index, &modulus) in q.iter().enumerate() {
-                let residues: Vec<u64> = expected.iter()
-                    .map(|&x| x % modulus).collect();
+                let residues: Vec<u64> = expected.iter().map(|&x| x % modulus).collect();
                 assert_eq!(got[c][limb_index], residues);
             }
         }
@@ -237,11 +252,7 @@ mod tests {
         // The QP integer-lift route rounds 300/35 to 9.
         // The modular route sees 30 mod 35, centers it to -5, and rounds -15/35 to 0.
         let q = [5, 7];
-        let tensor = [
-            encode(&[30], &q),
-            encode(&[0], &q),
-            encode(&[0], &q),
-        ];
+        let tensor = [encode(&[30], &q), encode(&[0], &q), encode(&[0], &q)];
         let got = exact_bfv_modular_tensor_scale_round(&tensor, &q, 3).unwrap();
         assert_eq!(got[0][0][0], 0);
         assert_eq!(got[0][1][0], 0);
@@ -260,8 +271,10 @@ mod tests {
         // R(-1.5), R(-0.5), R(0.5), R(1.5) = -1, 0, 1, 2.
         let expected = [-1i128, 0, 1, 2];
         for (limb_index, &modulus) in q.iter().enumerate() {
-            let residues: Vec<u64> = expected.iter()
-                .map(|&x| x.rem_euclid(modulus as i128) as u64).collect();
+            let residues: Vec<u64> = expected
+                .iter()
+                .map(|&x| x.rem_euclid(modulus as i128) as u64)
+                .collect();
             assert_eq!(got[0][limb_index], residues);
         }
     }
@@ -269,9 +282,7 @@ mod tests {
     #[test]
     fn rejects_noncanonical_residue() {
         let q = [5, 7];
-        let mut tensor = [
-            encode(&[1], &q), encode(&[0], &q), encode(&[0], &q),
-        ];
+        let mut tensor = [encode(&[1], &q), encode(&[0], &q), encode(&[0], &q)];
         tensor[0][0][0] = 5;
         assert_eq!(
             exact_bfv_modular_tensor_scale_round(&tensor, &q, 3),
@@ -282,9 +293,7 @@ mod tests {
     #[test]
     fn rejects_non_coprime_basis() {
         let q = [5, 10];
-        let tensor = [
-            encode(&[1], &q), encode(&[0], &q), encode(&[0], &q),
-        ];
+        let tensor = [encode(&[1], &q), encode(&[0], &q), encode(&[0], &q)];
         assert_eq!(
             exact_bfv_modular_tensor_scale_round(&tensor, &q, 3),
             Err(ModularTensorScaleRoundError::NonCoprimeBasis)
@@ -294,11 +303,7 @@ mod tests {
     #[test]
     fn rejects_invalid_component_dimensions() {
         let q = [5, 7];
-        let tensor = [
-            encode(&[1], &q),
-            encode(&[0, 0], &q),
-            encode(&[0], &q),
-        ];
+        let tensor = [encode(&[1], &q), encode(&[0, 0], &q), encode(&[0], &q)];
         assert_eq!(
             exact_bfv_modular_tensor_scale_round(&tensor, &q, 3),
             Err(ModularTensorScaleRoundError::PolynomialDimensionMismatch)
