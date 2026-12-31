@@ -1826,8 +1826,7 @@ mod tests {
                                 for m2 in 0u128..=2 {
                                     for e2 in 0u128..=2 {
                                         let delta = q / t;
-                                        let phase_weight =
-                                            1 + n * secret + n * n * secret * secret;
+                                        let phase_weight = 1 + n * secret + n * n * secret * secret;
                                         let numerator = (q / 2) * phase_weight
                                             + n * (delta * m1 + e1) * (delta * m2 + e2);
                                         let expected = numerator / q;
@@ -1864,19 +1863,14 @@ mod tests {
             Err(BoundError::InvalidModulus)
         );
         assert_eq!(
-            super::bfv_modular_tensor_quotient_bound(
-                2, 3, 35, u128::MAX, 1, 0, 1, 0,
-            ),
+            super::bfv_modular_tensor_quotient_bound(2, 3, 35, u128::MAX, 1, 0, 1, 0,),
             Err(BoundError::ArithmeticOverflow)
         );
     }
 
     #[test]
     fn modular_margin_accepts_positive_margin() {
-        let report = super::bfv_modular_multiplication_margin(
-            1, 0, 2, 100, 0, 0, 0, 0, 0,
-        )
-        .unwrap();
+        let report = super::bfv_modular_multiplication_margin(1, 0, 2, 100, 0, 0, 0, 0, 0).unwrap();
         assert_eq!(report.base_pre_rounding_error_bound, 0);
         assert_eq!(report.modular_quotient_bound, 0);
         assert_eq!(report.modular_quotient_error_bound, 0);
@@ -1888,10 +1882,7 @@ mod tests {
 
     #[test]
     fn modular_margin_rejects_exact_equality() {
-        let report = super::bfv_modular_multiplication_margin(
-            1, 0, 2, 2, 0, 0, 0, 0, 0,
-        )
-        .unwrap();
+        let report = super::bfv_modular_multiplication_margin(1, 0, 2, 2, 0, 0, 0, 0, 0).unwrap();
         assert_eq!(report.doubled_margin_lhs, 2);
         assert_eq!(report.doubled_margin_rhs, 2);
         assert!(!report.holds);
