@@ -801,6 +801,35 @@ The Rust helper `bfv_multiplication_margin_with_centered_components` composes th
 
 Because the universal component bound permits every centered residue modulo Q, the resulting phase-lift term can dominate the margin. A failed check means only that this conservative sufficient bound does not certify the supplied symbolic instance; it does not prove that a concrete encryption instance necessarily decrypts incorrectly. Conversely, a passing result is conditional on all hypotheses in this document, especially exact component reconstruction and valid message/error bounds. The helper does not replace the symbolic encryption-generation specification with an implemented key-generation and encryption process, nor does it establish security.
 
+### Executable direct centered-modular margin evaluation
+
+The Rust helper `bfv_modular_tensor_quotient_bound` evaluates the
+distribution-independent quotient bound
+[
+G=
+\left\lfloor
+\frac{
+\lfloor Q/2\rfloor(1+NS+N^2S^2)
++N(\Delta M_1+E_1)(\Delta M_2+E_2)
+}{Q}
+\right\rfloor.
+]
+The helper `bfv_modular_multiplication_margin` then combines
+`bfv_multiplication_pre_rounding_error_bound` (the integer ceiling for
+\(E_{\mathrm{cross}}+E_{\delta_{\mathrm{scale}}}\)) with \(tG\),
+adds the exact doubled componentwise-rounding bound, and evaluates the
+strict doubled decoding inequality. Its report exposes \(G\), \(tG\),
+the combined pre-rounding bound, and both sides of the inequality.
+
+This is a separate direct-modular ledger. It does not call or reuse
+`bfv_phase_lift_error_bound_for_centered_components`, and it does not
+add \(E_{\mathrm{lift}}\) or \(E_h\). The QP margin helper remains
+specific to the QP integer-lift recurrence. A successful modular report is
+conditional on the caller-supplied message, phase-error, secret, and
+centered-representative assumptions, as well as the exact modular
+scale-and-round semantics. It is not an end-to-end BFV implementation or
+a cryptographic-security proof.
+
 ## 9. RNS and implementation obligations
 
 The symbolic recurrence assumes exact integer semantics. The implementation must separately establish:
