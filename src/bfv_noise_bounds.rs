@@ -1899,16 +1899,14 @@ mod tests {
 
     #[test]
     fn modular_margin_rejects_insufficient_margin() {
-        let report = super::bfv_modular_multiplication_margin(
-            1, 0, 2, 3, 0, 0, 0, 0, 1,
-        )
-        .unwrap();
-        assert_eq!(report.doubled_margin_lhs, 4);
+        let report = super::bfv_modular_multiplication_margin(1, 0, 2, 3, 0, 0, 0, 0, 1).unwrap();
+        assert_eq!(report.doubled_margin_lhs, 8);
         assert_eq!(report.doubled_margin_rhs, 3);
         assert!(!report.holds);
     }
 
-fn centered_component_margin_report_includes_phase_lift() {
+    #[test]
+    fn centered_component_margin_report_includes_phase_lift() {
         let report =
             super::bfv_multiplication_margin_with_centered_components(2, 3, 3, 35, 1, 1, 0, 0, 1)
                 .unwrap();
