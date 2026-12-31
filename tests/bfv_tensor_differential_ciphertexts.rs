@@ -8,6 +8,7 @@
 use lattice_fhe_ppml::bfv_decryption_reference::decrypt_three_component;
 use lattice_fhe_ppml::bfv_encryption_reference::{encrypt_reference, generate_key_reference};
 use lattice_fhe_ppml::bfv_modular_tensor_scale_round::exact_bfv_modular_tensor_scale_round;
+use lattice_fhe_ppml::bfv_noise_bounds::bfv_modular_tensor_quotient_bound;
 use lattice_fhe_ppml::bfv_tensor_scale_round::{
     exact_qp_tensor_product_and_scale_round, ScaledTensorComponents,
 };
@@ -196,11 +197,23 @@ fn assert_direct_modular_g_bound_and_phase_identity(
         })
         .collect();
 
-    let c_q = Q / 2;
-    let e_enc = 5i128;
-    let g_bound = (c_q * (1 + N as i128 + (N * N) as i128)
-        + N as i128 * (delta * (T - 1) + e_enc).pow(2))
-        / Q;
+    let e_enc = 5u128;
+    let g_bound = bfv_modular_tensor_quotient_bound(
+        N,
+        T as u128,
+        Q as u128,
+        secret.iter().map(|x| x.unsigned_abs()).max().unwrap_or(0),
+        (T - 1) as u128,
+        e_enc,
+        (T - 1) as u128,
+        e_enc,
+    )
+    .expect("the integration-test parameters must produce a valid G bound") as i128;
+    let observed_g = g.iter().map(|x| x.abs()).max().unwrap_or(0);
+    assert!(
+        observed_g <= g_bound,
+        "observed quotient maximum {observed_g} exceeds helper-derived G {g_bound}"
+    );
     for (i, &coefficient) in g.iter().enumerate() {
         assert!(
             coefficient.abs() <= g_bound,
