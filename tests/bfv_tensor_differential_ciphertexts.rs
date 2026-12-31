@@ -208,7 +208,8 @@ fn assert_direct_modular_g_bound_and_phase_identity(
         (T - 1) as u128,
         e_enc,
     )
-    .expect("the integration-test parameters must produce a valid G bound") as i128;
+    .expect("the integration-test parameters must produce a valid G bound")
+        as i128;
     let observed_g = g.iter().map(|x| x.abs()).max().unwrap_or(0);
     assert!(
         observed_g <= g_bound,
