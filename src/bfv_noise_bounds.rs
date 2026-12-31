@@ -1816,7 +1816,6 @@ mod tests {
     }
 
     #[test]
-        #[test]
     fn modular_quotient_bound_matches_independent_integer_formula() {
         for n in 1u128..=3 {
             for t in 2u128..=6 {
