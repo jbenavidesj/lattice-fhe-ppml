@@ -371,7 +371,7 @@ fn run_case(
 #[test]
 fn generated_ciphertext_corpus_satisfies_exact_tensor_lift_identity() {
     // Deterministic caller-supplied samples: cases 0-2 are noiseless;
-    // cases 3-5 use small nonzero key/encryption errors.
+    // cases 3-9 use small nonzero key/encryption errors.
     let cases = [
         (
             [1, 0],
